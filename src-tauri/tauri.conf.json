@@ -27,6 +27,7 @@
     "active": true,
     "targets": [],
     "copyright": "Copyright © 2026 CodeDead",
+    "licenseFile": "../LICENSE",
     "resources": {
       "../docs/help.pdf": "docs/help.pdf"
     },
