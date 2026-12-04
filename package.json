@@ -1,87 +1,52 @@
 {
   "name": "deadhash",
-  "version": "2.2.3",
+  "version": "3.0.0-beta.1",
   "description": "File and text hash calculator",
-  "homepage": "./",
   "private": true,
+  "type": "module",
   "author": {
     "name": "CodeDead",
     "email": "admin@codedead.com",
     "url": "https://codedead.com"
   },
-  "build": {
-    "appId": "com.codedead.deadhash",
-    "productName": "DeadHash",
-    "copyright": "Copyright © 2022 ${author}",
-    "win": {
-      "target": [
-        "nsis",
-        "portable"
-      ],
-      "icon": "public/logo512.png"
-    },
-    "linux": {
-      "target": [
-        "AppImage"
-      ],
-      "icon": "public/logo512.png"
-    },
-    "nsis": {
-      "license": "LICENSE",
-      "oneClick": false,
-      "perMachine": false,
-      "allowToChangeInstallationDirectory": true
-    }
-  },
-  "main": "public/electron.js",
-  "dependencies": {
-    "@emotion/react": "^11.11.1",
-    "@emotion/styled": "^11.11.0",
-    "@mui/icons-material": "^5.14.9",
-    "@mui/material": "^5.14.10",
-    "crc": "^4.3.2",
-    "cross-env": "^7.0.3",
-    "electron-is-dev": "^2.0.0",
-    "react": "^18.2.0",
-    "react-contexify": "^6.0.0",
-    "react-dom": "^18.2.0",
-    "react-router-dom": "^6.16.0",
-    "react-scripts": "^5.0.1"
-  },
   "scripts": {
-    "react-start": "react-scripts start",
-    "react-build": "react-scripts build",
-    "react-test": "react-scripts test",
-    "react-eject": "react-scripts eject",
-    "electron-build": "electron-builder",
-    "release": "yarn react-build && electron-builder -wl --publish=always",
-    "build": "yarn react-build && yarn electron-build -wl",
-    "start": "yarn react-build && concurrently \"cross-env BROWSER=none yarn react-start\" \"wait-on http://localhost:3000 && electron .\"",
-    "lint": "eslint . --ext .ts,.tsx,.js,.jsx"
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "tauri": "tauri",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
-  "browserslist": {
-    "production": [
-      ">0.2%",
-      "not dead",
-      "not op_mini all"
-    ],
-    "development": [
-      "last 1 chrome version",
-      "last 1 firefox version",
-      "last 1 safari version"
-    ]
+  "dependencies": {
+    "@mantine/core": "^9.9.0",
+    "@mantine/hooks": "^9.9.0",
+    "@tabler/icons-react": "^3.55.0",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
+    "@tauri-apps/plugin-opener": "^2.7.3",
+    "@tauri-apps/plugin-os": "^2.4.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router": "^8.5.3"
   },
   "devDependencies": {
-    "concurrently": "^8.2.1",
-    "electron": "^26.2.1",
-    "electron-builder": "^24.6.4",
-    "eslint": "^8.49.0",
-    "eslint-config-airbnb": "^19.0.4",
-    "eslint-plugin-import": "^2.28.1",
-    "eslint-plugin-jsx-a11y": "^6.7.1",
-    "eslint-plugin-react": "^7.33.2",
-    "eslint-plugin-react-hooks": "^4.6.0",
-    "wait-on": "^7.0.1"
+    "@eslint/js": "^10.0.1",
+    "@tauri-apps/cli": "^2.13.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.1.9",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "globals": "^17.15.0",
+    "postcss": "^8.5.34",
+    "postcss-preset-mantine": "^1.18.0",
+    "postcss-simple-vars": "^7.0.1",
+    "prettier": "^3.10.2",
+    "vite": "^8.4.1"
   },
-  "packageManager": "yarn@3.6.3"
+  "packageManager": "yarn@4.19.0"
 }
