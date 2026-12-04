@@ -90,6 +90,8 @@ git tag v3.0.0-beta.1 && git push origin v3.0.0-beta.1
 
 You can also trigger the **Release** workflow manually via GitHub Actions (`workflow_dispatch`) and toggle the **Pre-release** checkbox. All releases are created as drafts so you can verify assets before publishing.
 
+> **Note:** Because Windows MSI (WiX) installers only accept numeric versions (`major.minor.patch[.build]`), the release workflow automatically derives `bundle.windows.wix.version` (for example, `3.0.0-beta.1` → `3.0.0.1`) during Windows pre-release builds. If building a pre-release MSI locally on Windows, pass `--config '{"bundle":{"windows":{"wix":{"version":"3.0.0.1"}}}}'` or `--bundles nsis`.
+
 ## Code Quality
 
 ```shell

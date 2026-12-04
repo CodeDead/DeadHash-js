@@ -136,16 +136,46 @@ jobs:
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
           INPUT_PRERELEASE: ${{ inputs.prerelease }}
+          PLATFORM: ${{ matrix.platform }}
+          BASE_ARGS: ${{ matrix.args }}
         run: |
           node -e '
             const fs = require("fs");
             const conf = JSON.parse(fs.readFileSync("src-tauri/tauri.conf.json", "utf8"));
-            const tagName = process.env.REF_TYPE === "tag" ? process.env.REF_NAME : `v${conf.version}`;
+            const version = String(conf.version);
+            const tagName = process.env.REF_TYPE === "tag" ? process.env.REF_NAME : `v${version}`;
             const isPrerelease =
               process.env.INPUT_PRERELEASE === "true" ||
               tagName.includes("-") ||
-              String(conf.version).includes("-");
-            fs.appendFileSync(process.env.GITHUB_OUTPUT, `tag_name=${tagName}\nprerelease=${isPrerelease}\n`);
+              version.includes("-");
+            let tauriArgs = process.env.BASE_ARGS || "";
+            if (process.env.PLATFORM.startsWith("windows-")) {
+              const match = version.match(/^(\d+\.\d+\.\d+)-(.+)$/);
+              if (match) {
+                const [, base, pre] = match;
+                const isNumericPre = /^\d+$/.test(pre) && Number(pre) <= 65535;
+                if (!isNumericPre) {
+                  const numMatch = pre.match(/(\d+)$/);
+                  const build = numMatch ? Math.min(Number(numMatch[1]), 65535) : 0;
+                  const overridePath = "src-tauri/tauri.wix.override.json";
+                  const wixOverride = {
+                    bundle: {
+                      windows: {
+                        wix: {
+                          version: `${base}.${build}`,
+                        },
+                      },
+                    },
+                  };
+                  fs.writeFileSync(overridePath, `${JSON.stringify(wixOverride, null, 2)}\n`);
+                  tauriArgs = [tauriArgs, "--config", overridePath].filter(Boolean).join(" ");
+                }
+              }
+            }
+            fs.appendFileSync(
+              process.env.GITHUB_OUTPUT,
+              `tag_name=${tagName}\nprerelease=${isPrerelease}\ntauri_args=${tauriArgs}\n`,
+            );
           '
 
       - name: Build & upload Tauri release bundles
@@ -160,4 +190,4 @@ jobs:
           prerelease: ${{ steps.release_meta.outputs.prerelease }}
           uploadUpdaterJson: false
           tauriScript: yarn tauri
-          args: ${{ matrix.args }}
+          args: ${{ steps.release_meta.outputs.tauri_args }}
