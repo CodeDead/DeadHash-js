@@ -1,0 +1,7 @@
+dist
+build
+docs
+node_modules
+src-tauri
+.yarn
+yarn.lock

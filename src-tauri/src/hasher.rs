@@ -1,0 +1,647 @@
+use std::fs::File;
+use std::io::{self, Read};
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use crc::{CRC_8_SMBUS, CRC_16_ARC, CRC_24_OPENPGP, Crc};
+use crc32fast::Hasher as Crc32Hasher;
+use digest::Digest;
+use md4::Md4;
+use md5::Md5;
+use ripemd::Ripemd160;
+use serde::{Deserialize, Serialize};
+use sha1::Sha1;
+use sha2::{Sha224, Sha256, Sha384, Sha512};
+
+const CRC8: Crc<u8> = Crc::<u8>::new(&CRC_8_SMBUS);
+const CRC16: Crc<u16> = Crc::<u16>::new(&CRC_16_ARC);
+const CRC24: Crc<u32> = Crc::<u32>::new(&CRC_24_OPENPGP);
+
+const CHUNK_SIZE: usize = 2 * 1024 * 1024;
+const PARALLEL_THRESHOLD: u64 = 4 * 1024 * 1024;
+const CHANNEL_DEPTH: usize = 2;
+const PROGRESS_INTERVAL: Duration = Duration::from_millis(50);
+
+fn encode_hex(bytes: &[u8]) -> String {
+    const HEX_CHARS: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for &byte in bytes {
+        out.push(HEX_CHARS[(byte >> 4) as usize] as char);
+        out.push(HEX_CHARS[(byte & 0x0f) as usize] as char);
+    }
+    out
+}
+
+fn compute_percentage(bytes_processed: u64, total_bytes: u64) -> f64 {
+    if total_bytes == 0 {
+        return 100.0;
+    }
+    ((bytes_processed as f64 / total_bytes as f64) * 100.0).clamp(0.0, 100.0)
+}
+
+fn read_chunk(file: &mut File, buf: &mut [u8]) -> io::Result<usize> {
+    let mut filled = 0;
+    while filled < buf.len() {
+        match file.read(&mut buf[filled..]) {
+            Ok(0) => break,
+            Ok(n) => filled += n,
+            Err(err) if err.kind() == io::ErrorKind::Interrupted => continue,
+            Err(err) => return Err(err),
+        }
+    }
+    Ok(filled)
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HashOptions {
+    #[serde(default)]
+    pub md4: bool,
+    #[serde(default)]
+    pub md5: bool,
+    #[serde(default)]
+    pub sha1: bool,
+    #[serde(default)]
+    pub sha224: bool,
+    #[serde(default)]
+    pub sha256: bool,
+    #[serde(default)]
+    pub sha384: bool,
+    #[serde(default)]
+    pub sha512: bool,
+    #[serde(default)]
+    pub ripemd160: bool,
+    #[serde(default)]
+    pub crc1: bool,
+    #[serde(default)]
+    pub crc8: bool,
+    #[serde(default)]
+    pub crc16: bool,
+    #[serde(default)]
+    pub crc24: bool,
+    #[serde(default)]
+    pub crc32: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct HashResult {
+    #[serde(rename = "type")]
+    pub hash_type: String,
+    pub hash: String,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct HashProgress {
+    pub bytes_processed: u64,
+    pub total_bytes: u64,
+    pub percentage: f64,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(tag = "status", rename_all = "camelCase")]
+pub enum FileHashOutcome {
+    Completed { hashes: Vec<HashResult> },
+    Cancelled,
+}
+
+enum SingleHasher {
+    Md4(Md4),
+    Md5(Md5),
+    Sha1(Sha1),
+    Sha224(Sha224),
+    Sha256(Sha256),
+    Sha384(Sha384),
+    Sha512(Sha512),
+    Ripemd160(Ripemd160),
+    Crc1(u8),
+    Crc8(crc::Digest<'static, u8>),
+    Crc16(crc::Digest<'static, u16>),
+    Crc24(crc::Digest<'static, u32>),
+    Crc32(Crc32Hasher),
+}
+
+impl SingleHasher {
+    fn update(&mut self, data: &[u8]) {
+        match self {
+            Self::Md4(h) => h.update(data),
+            Self::Md5(h) => h.update(data),
+            Self::Sha1(h) => h.update(data),
+            Self::Sha224(h) => h.update(data),
+            Self::Sha256(h) => h.update(data),
+            Self::Sha384(h) => h.update(data),
+            Self::Sha512(h) => h.update(data),
+            Self::Ripemd160(h) => h.update(data),
+            Self::Crc1(acc) => {
+                *acc = data.iter().fold(*acc, |sum, &b| sum.wrapping_add(b));
+            }
+            Self::Crc8(h) => h.update(data),
+            Self::Crc16(h) => h.update(data),
+            Self::Crc24(h) => h.update(data),
+            Self::Crc32(h) => h.update(data),
+        }
+    }
+
+    fn finalize(self) -> HashResult {
+        match self {
+            Self::Md4(h) => HashResult {
+                hash_type: "MD4".into(),
+                hash: encode_hex(&h.finalize()),
+            },
+            Self::Md5(h) => HashResult {
+                hash_type: "MD5".into(),
+                hash: encode_hex(&h.finalize()),
+            },
+            Self::Sha1(h) => HashResult {
+                hash_type: "SHA-1".into(),
+                hash: encode_hex(&h.finalize()),
+            },
+            Self::Sha224(h) => HashResult {
+                hash_type: "SHA-224".into(),
+                hash: encode_hex(&h.finalize()),
+            },
+            Self::Sha256(h) => HashResult {
+                hash_type: "SHA-256".into(),
+                hash: encode_hex(&h.finalize()),
+            },
+            Self::Sha384(h) => HashResult {
+                hash_type: "SHA-384".into(),
+                hash: encode_hex(&h.finalize()),
+            },
+            Self::Sha512(h) => HashResult {
+                hash_type: "SHA-512".into(),
+                hash: encode_hex(&h.finalize()),
+            },
+            Self::Ripemd160(h) => HashResult {
+                hash_type: "RIPEMD-160".into(),
+                hash: encode_hex(&h.finalize()),
+            },
+            Self::Crc1(val) => HashResult {
+                hash_type: "CRC1".into(),
+                hash: format!("{val:x}"),
+            },
+            Self::Crc8(h) => HashResult {
+                hash_type: "CRC8".into(),
+                hash: format!("{:x}", h.finalize()),
+            },
+            Self::Crc16(h) => HashResult {
+                hash_type: "CRC16".into(),
+                hash: format!("{:x}", h.finalize()),
+            },
+            Self::Crc24(h) => HashResult {
+                hash_type: "CRC24".into(),
+                hash: format!("{:x}", h.finalize()),
+            },
+            Self::Crc32(h) => HashResult {
+                hash_type: "CRC32".into(),
+                hash: format!("{:x}", h.finalize()),
+            },
+        }
+    }
+}
+
+fn build_hashers(options: &HashOptions) -> Vec<SingleHasher> {
+    let mut hashers = Vec::with_capacity(13);
+    if options.md4 {
+        hashers.push(SingleHasher::Md4(Md4::new()));
+    }
+    if options.md5 {
+        hashers.push(SingleHasher::Md5(Md5::new()));
+    }
+    if options.sha1 {
+        hashers.push(SingleHasher::Sha1(Sha1::new()));
+    }
+    if options.sha224 {
+        hashers.push(SingleHasher::Sha224(Sha224::new()));
+    }
+    if options.sha256 {
+        hashers.push(SingleHasher::Sha256(Sha256::new()));
+    }
+    if options.sha384 {
+        hashers.push(SingleHasher::Sha384(Sha384::new()));
+    }
+    if options.sha512 {
+        hashers.push(SingleHasher::Sha512(Sha512::new()));
+    }
+    if options.ripemd160 {
+        hashers.push(SingleHasher::Ripemd160(Ripemd160::new()));
+    }
+    if options.crc1 {
+        hashers.push(SingleHasher::Crc1(0));
+    }
+    if options.crc8 {
+        hashers.push(SingleHasher::Crc8(CRC8.digest()));
+    }
+    if options.crc16 {
+        hashers.push(SingleHasher::Crc16(CRC16.digest()));
+    }
+    if options.crc24 {
+        hashers.push(SingleHasher::Crc24(CRC24.digest()));
+    }
+    if options.crc32 {
+        hashers.push(SingleHasher::Crc32(Crc32Hasher::new()));
+    }
+    hashers
+}
+
+pub fn hash_bytes(data: &[u8], options: &HashOptions) -> Vec<HashResult> {
+    let mut hashers = build_hashers(options);
+    for hasher in &mut hashers {
+        hasher.update(data);
+    }
+    hashers.into_iter().map(SingleHasher::finalize).collect()
+}
+
+fn hash_file_sequential<F>(
+    file: &mut File,
+    mut hashers: Vec<SingleHasher>,
+    total_bytes: u64,
+    cancel_flag: &AtomicBool,
+    on_progress: &mut F,
+) -> Result<FileHashOutcome, String>
+where
+    F: FnMut(HashProgress),
+{
+    let mut buffer = vec![0u8; CHUNK_SIZE.min((total_bytes as usize).max(64 * 1024))];
+    let mut bytes_processed: u64 = 0;
+    let mut last_emit = Instant::now();
+
+    loop {
+        if cancel_flag.load(Ordering::Relaxed) {
+            return Ok(FileHashOutcome::Cancelled);
+        }
+
+        let bytes_read =
+            read_chunk(file, &mut buffer).map_err(|err| format!("Failed to read file: {err}"))?;
+        if bytes_read == 0 {
+            break;
+        }
+
+        let chunk = &buffer[..bytes_read];
+        for hasher in &mut hashers {
+            hasher.update(chunk);
+        }
+
+        bytes_processed = bytes_processed.saturating_add(bytes_read as u64);
+
+        if last_emit.elapsed() >= PROGRESS_INTERVAL {
+            on_progress(HashProgress {
+                bytes_processed,
+                total_bytes,
+                percentage: compute_percentage(bytes_processed, total_bytes),
+            });
+            last_emit = Instant::now();
+        }
+    }
+
+    let final_total = total_bytes.max(bytes_processed);
+    on_progress(HashProgress {
+        bytes_processed,
+        total_bytes: final_total,
+        percentage: 100.0,
+    });
+
+    Ok(FileHashOutcome::Completed {
+        hashes: hashers.into_iter().map(SingleHasher::finalize).collect(),
+    })
+}
+
+fn hash_file_parallel<F>(
+    file: &mut File,
+    hashers: Vec<SingleHasher>,
+    total_bytes: u64,
+    cancel_flag: &AtomicBool,
+    on_progress: &mut F,
+) -> Result<FileHashOutcome, String>
+where
+    F: FnMut(HashProgress),
+{
+    thread::scope(|scope| {
+        let mut senders = Vec::with_capacity(hashers.len());
+        let mut handles = Vec::with_capacity(hashers.len());
+
+        for mut hasher in hashers {
+            let (tx, rx) = mpsc::sync_channel::<Arc<[u8]>>(CHANNEL_DEPTH);
+            senders.push(tx);
+            handles.push(scope.spawn(move || {
+                while let Ok(chunk) = rx.recv() {
+                    if cancel_flag.load(Ordering::Relaxed) {
+                        return None;
+                    }
+                    hasher.update(&chunk);
+                }
+                if cancel_flag.load(Ordering::Relaxed) {
+                    return None;
+                }
+                Some(hasher.finalize())
+            }));
+        }
+
+        let mut bytes_processed: u64 = 0;
+        let mut last_emit = Instant::now();
+        let mut read_error: Option<String> = None;
+        let mut cancelled = false;
+
+        loop {
+            if cancel_flag.load(Ordering::Relaxed) {
+                cancelled = true;
+                break;
+            }
+
+            let mut buffer = vec![0u8; CHUNK_SIZE];
+            match read_chunk(file, &mut buffer) {
+                Ok(0) => break,
+                Ok(bytes_read) => {
+                    buffer.truncate(bytes_read);
+                    let chunk: Arc<[u8]> = Arc::from(buffer);
+
+                    for tx in &senders {
+                        if tx.send(Arc::clone(&chunk)).is_err() {
+                            cancelled = true;
+                            break;
+                        }
+                    }
+
+                    if cancelled {
+                        break;
+                    }
+
+                    bytes_processed = bytes_processed.saturating_add(bytes_read as u64);
+
+                    if last_emit.elapsed() >= PROGRESS_INTERVAL {
+                        on_progress(HashProgress {
+                            bytes_processed,
+                            total_bytes,
+                            percentage: compute_percentage(bytes_processed, total_bytes),
+                        });
+                        last_emit = Instant::now();
+                    }
+                }
+                Err(err) => {
+                    read_error = Some(format!("Failed to read file: {err}"));
+                    break;
+                }
+            }
+        }
+
+        drop(senders);
+
+        let mut hashes = Vec::with_capacity(handles.len());
+        for handle in handles {
+            match handle.join() {
+                Ok(Some(result)) => hashes.push(result),
+                Ok(None) => cancelled = true,
+                Err(_) => return Err("Hash worker thread panicked".to_string()),
+            }
+        }
+
+        if let Some(err) = read_error {
+            return Err(err);
+        }
+
+        if cancelled || cancel_flag.load(Ordering::Relaxed) {
+            return Ok(FileHashOutcome::Cancelled);
+        }
+
+        let final_total = total_bytes.max(bytes_processed);
+        on_progress(HashProgress {
+            bytes_processed,
+            total_bytes: final_total,
+            percentage: 100.0,
+        });
+
+        Ok(FileHashOutcome::Completed { hashes })
+    })
+}
+
+pub fn hash_file_with_progress<F>(
+    path: &Path,
+    options: &HashOptions,
+    cancel_flag: &AtomicBool,
+    mut on_progress: F,
+) -> Result<FileHashOutcome, String>
+where
+    F: FnMut(HashProgress),
+{
+    let mut file = File::open(path).map_err(|err| format!("Failed to open file: {err}"))?;
+    let total_bytes = file
+        .metadata()
+        .map_err(|err| format!("Failed to read file metadata: {err}"))?
+        .len();
+
+    let hashers = build_hashers(options);
+    if hashers.is_empty() {
+        return Ok(FileHashOutcome::Completed { hashes: Vec::new() });
+    }
+
+    on_progress(HashProgress {
+        bytes_processed: 0,
+        total_bytes,
+        percentage: compute_percentage(0, total_bytes),
+    });
+
+    if total_bytes >= PARALLEL_THRESHOLD && hashers.len() > 1 {
+        hash_file_parallel(
+            &mut file,
+            hashers,
+            total_bytes,
+            cancel_flag,
+            &mut on_progress,
+        )
+    } else {
+        hash_file_sequential(
+            &mut file,
+            hashers,
+            total_bytes,
+            cancel_flag,
+            &mut on_progress,
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    fn all_options() -> HashOptions {
+        HashOptions {
+            md4: true,
+            md5: true,
+            sha1: true,
+            sha224: true,
+            sha256: true,
+            sha384: true,
+            sha512: true,
+            ripemd160: true,
+            crc1: true,
+            crc8: true,
+            crc16: true,
+            crc24: true,
+            crc32: true,
+        }
+    }
+
+    #[test]
+    fn hashes_hello_correctly() {
+        let results = hash_bytes(b"hello", &all_options());
+        let find = |kind: &str| {
+            results
+                .iter()
+                .find(|r| r.hash_type == kind)
+                .map(|r| r.hash.as_str())
+                .unwrap()
+        };
+
+        assert_eq!(find("MD4"), "866437cb7a794bce2b727acc0362ee27");
+        assert_eq!(find("MD5"), "5d41402abc4b2a76b9719d911017c592");
+        assert_eq!(find("SHA-1"), "aaf4c61ddcc5e8a2dabede0f3b482cd9aea9434d");
+        assert_eq!(
+            find("SHA-224"),
+            "ea09ae9cc6768c50fcee903ed054556e5bfc8347907f12598aa24193"
+        );
+        assert_eq!(
+            find("SHA-256"),
+            "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
+        );
+        assert_eq!(
+            find("SHA-384"),
+            "59e1748777448c69de6b800d7a33bbfb9ff1b463e44354c3553bcdb9c666fa90125a3c79f90397bdf5f6a13de828684f"
+        );
+        assert_eq!(
+            find("SHA-512"),
+            "9b71d224bd62f3785d96d46ad3ea3d73319bfbc2890caadae2dff72519673ca72323c3d99ba5c11d7c7acc6e14b8c5da0c4663475c2e5c3adef46f73bcdec043"
+        );
+        assert_eq!(
+            find("RIPEMD-160"),
+            "108f07b8382412612c048d07d13f814118445acd"
+        );
+        assert_eq!(find("CRC1"), "14");
+        assert_eq!(find("CRC8"), "92");
+        assert_eq!(find("CRC16"), "34d2");
+        assert_eq!(find("CRC24"), "47f58a");
+        assert_eq!(find("CRC32"), "3610a686");
+    }
+
+    #[test]
+    fn hashes_123456789_crc_vectors() {
+        let opts = HashOptions {
+            crc1: true,
+            crc8: true,
+            crc16: true,
+            crc24: true,
+            crc32: true,
+            ..Default::default()
+        };
+        let results = hash_bytes(b"123456789", &opts);
+        let find = |kind: &str| {
+            results
+                .iter()
+                .find(|r| r.hash_type == kind)
+                .map(|r| r.hash.as_str())
+                .unwrap()
+        };
+
+        assert_eq!(find("CRC8"), "f4");
+        assert_eq!(find("CRC16"), "bb3d");
+        assert_eq!(find("CRC24"), "21cf02");
+        assert_eq!(find("CRC32"), "cbf43926");
+    }
+
+    #[test]
+    fn hashes_file_streaming_with_progress() {
+        let path = std::env::temp_dir().join("deadhash_test_vector.txt");
+        {
+            let mut f = File::create(&path).unwrap();
+            f.write_all(b"hello").unwrap();
+        }
+
+        let cancel = AtomicBool::new(false);
+        let mut updates = Vec::new();
+        let outcome =
+            hash_file_with_progress(&path, &all_options(), &cancel, |p| updates.push(p)).unwrap();
+        let _ = std::fs::remove_file(&path);
+
+        assert_eq!(
+            outcome,
+            FileHashOutcome::Completed {
+                hashes: hash_bytes(b"hello", &all_options()),
+            }
+        );
+        assert!(updates.len() >= 2);
+        assert_eq!(updates.first().unwrap().bytes_processed, 0);
+        assert_eq!(updates.last().unwrap().bytes_processed, 5);
+        assert_eq!(updates.last().unwrap().total_bytes, 5);
+        assert!((updates.last().unwrap().percentage - 100.0).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn hashes_large_file_parallel_matches_single_pass() {
+        let path = std::env::temp_dir().join("deadhash_test_parallel.bin");
+        let payload: Vec<u8> = (0..(5 * 1024 * 1024)).map(|i| (i % 251) as u8).collect();
+        {
+            let mut f = File::create(&path).unwrap();
+            f.write_all(&payload).unwrap();
+        }
+
+        let cancel = AtomicBool::new(false);
+        let mut updates = Vec::new();
+        let outcome =
+            hash_file_with_progress(&path, &all_options(), &cancel, |p| updates.push(p)).unwrap();
+        let _ = std::fs::remove_file(&path);
+
+        assert_eq!(
+            outcome,
+            FileHashOutcome::Completed {
+                hashes: hash_bytes(&payload, &all_options()),
+            }
+        );
+        assert_eq!(
+            updates.last().unwrap().bytes_processed,
+            payload.len() as u64
+        );
+        assert!((updates.last().unwrap().percentage - 100.0).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn hashes_empty_file_without_nan() {
+        let path = std::env::temp_dir().join("deadhash_test_empty.txt");
+        File::create(&path).unwrap();
+
+        let cancel = AtomicBool::new(false);
+        let mut updates = Vec::new();
+        let outcome =
+            hash_file_with_progress(&path, &all_options(), &cancel, |p| updates.push(p)).unwrap();
+        let _ = std::fs::remove_file(&path);
+
+        assert_eq!(
+            outcome,
+            FileHashOutcome::Completed {
+                hashes: hash_bytes(b"", &all_options()),
+            }
+        );
+        for update in &updates {
+            assert!(!update.percentage.is_nan());
+            assert!((update.percentage - 100.0).abs() < f64::EPSILON);
+        }
+    }
+
+    #[test]
+    fn cancels_file_hashing_cleanly() {
+        let path = std::env::temp_dir().join("deadhash_test_cancel.bin");
+        {
+            let mut f = File::create(&path).unwrap();
+            f.write_all(&vec![0u8; 512 * 1024]).unwrap();
+        }
+
+        let cancel = AtomicBool::new(true);
+        let outcome = hash_file_with_progress(&path, &all_options(), &cancel, |_| {}).unwrap();
+        let _ = std::fs::remove_file(&path);
+
+        assert_eq!(outcome, FileHashOutcome::Cancelled);
+    }
+}

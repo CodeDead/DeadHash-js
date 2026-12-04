@@ -1,4 +1,4 @@
-![DeadHash](https://i.imgur.com/CkzWk7u.png)
+![DeadHash](https://i.imgur.com/4g0Jhrr.png)
 
 # DeadHash
 
@@ -6,47 +6,106 @@
 ![GitHub](https://img.shields.io/github/license/CodeDead/DeadHash-Js)
 ![GitHub all releases](https://img.shields.io/github/downloads/CodeDead/DeadHash-js/total)
 
-DeadHash is a free and open-source utility to calculate file and text hashes and checksums. The following calculations are supported:
+DeadHash is a free and open-source desktop utility to calculate file and text hashes and checksums. The following calculations are supported:
 
-* MD4
-* MD5
-* SHA-1
-* SHA-224
-* SHA-256
-* SHA-384
-* SHA-512
-* RIPEMD-160
-* CRC1
-* CRC8
-* CRC16
-* CRC24
-* CRC32
+- MD4
+- MD5
+- SHA-1
+- SHA-224
+- SHA-256
+- SHA-384
+- SHA-512
+- RIPEMD-160
+- CRC1
+- CRC8
+- CRC16
+- CRC24
+- CRC32
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app) and built using [Electron](https://electronjs.org/).
+Built with [Tauri v2](https://v2.tauri.app/) (Rust `1.100.1`), [Vite](https://vite.dev/), [React](https://react.dev/), and [Mantine](https://mantine.dev/).
+
+## Features
+
+- Parallel multi-core native streaming hashing in Rust (with SIMD-accelerated CRC32), real-time progress bar, and mid-calculation cancellation
+- Case-insensitive hash comparison with visual match highlighting
+- Native file picker, window drag-and-drop, and CSV/JSON/HTML/TXT export
+- Automatic system Light/Dark theme detection with manual override
+- Persistent navigation sidebar, optional page headers, and configurable header shortcuts for theme switching and language selection
+- Localized in 10 languages (Deutsch, English, Español, Français, Italiano, 日本語, Nederlands, Português, Русский, Türkçe)
+- Bundled local help documentation
+
+## Documentation
+
+User documentation is included in the repository and bundled with the application:
+
+- [Help Documentation (PDF)](docs/help.pdf)
+- [Help Documentation (ODF)](docs/help.odt)
+
+## Prerequisites
+
+- [Node.js](https://nodejs.org/) 22+
+- [Yarn](https://yarnpkg.com/) 4 (managed via `.yarnrc.yml`)
+- [Rust](https://www.rust-lang.org/) `1.100.1` (pinned via `rust-toolchain.toml`)
+- [Tauri v2 system prerequisites](https://v2.tauri.app/start/prerequisites/) for your platform
+
+## Development
+
+Install dependencies using Yarn:
+
+```shell
+yarn install
+```
+
+Start the desktop application in development mode:
+
+```shell
+yarn tauri:dev
+```
 
 ## Building
 
-In order to produce binary distributable files, you must issue the following command:
+Build the production frontend and optimized native desktop bundle:
+
 ```shell
-yarn build
+yarn tauri:build
 ```
 
-If you want to start the development version, you can issue the following command:
+Desktop bundle targets are configured per OS in `src-tauri/`:
+
+- **Windows** (`tauri.windows.conf.json`): `nsis`, `msi`
+- **macOS** (`tauri.macos.conf.json`): `dmg`, `app`
+- **Linux** (`tauri.linux.conf.json`): `appimage`, `deb`, `rpm`
+
+## Releasing
+
+To create a GitHub release, update the version in `package.json`, `src-tauri/tauri.conf.json`, and `src-tauri/Cargo.toml`, then push a `v*` tag:
+
 ```shell
-yarn start
+# Stable release
+git tag v3.0.0 && git push origin v3.0.0
+
+# Pre-release (any tag containing a hyphen is automatically marked as a pre-release)
+git tag v3.0.0-beta.1 && git push origin v3.0.0-beta.1
 ```
 
-## Learn More
+You can also trigger the **Release** workflow manually via GitHub Actions (`workflow_dispatch`) and toggle the **Pre-release** checkbox. All releases are created as drafts so you can verify assets before publishing.
 
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
+## Code Quality
 
-To learn React, check out the [React documentation](https://reactjs.org/).
-
-To learn Electron, check out the [Electron documentation](https://electronjs.org/).
+```shell
+yarn lint
+yarn format:check
+cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+cargo test --manifest-path src-tauri/Cargo.toml
+```
 
 ## About
 
-This library is maintained by CodeDead. You can find more about us using the following links:
-* [Website](https://codedead.com)
-* [Twitter](https://twitter.com/C0DEDEAD)
-* [Facebook](https://facebook.com/deadlinecodedead)
+This project is maintained by CodeDead. You can find more about us using the following links:
+
+- [Website](https://codedead.com)
+- [Bluesky](https://bsky.app/profile/codedead.com)
+- [Facebook](https://facebook.com/deadlinecodedead)
+- [Reddit](https://reddit.com/r/CodeDead)
+
+Copyright © 2026 CodeDead
