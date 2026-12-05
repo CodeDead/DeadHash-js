@@ -13,8 +13,53 @@ use tauri::ipc::Channel;
 use tauri::path::BaseDirectory;
 use tauri_plugin_opener::OpenerExt;
 
+struct ActiveCalculation {
+    calc_id: u64,
+    cancel_flag: Arc<AtomicBool>,
+}
+
 #[derive(Default)]
-struct FileHashCancelState(Mutex<Option<Arc<AtomicBool>>>);
+struct FileHashCancelState(Mutex<Option<ActiveCalculation>>);
+
+impl FileHashCancelState {
+    fn register(&self, calc_id: u64) -> Result<Arc<AtomicBool>, String> {
+        let cancel_flag = Arc::new(AtomicBool::new(false));
+        let mut guard = self
+            .0
+            .lock()
+            .map_err(|_| "Failed to acquire cancellation lock".to_string())?;
+        if let Some(previous) = guard.replace(ActiveCalculation {
+            calc_id,
+            cancel_flag: Arc::clone(&cancel_flag),
+        }) {
+            previous.cancel_flag.store(true, Ordering::Relaxed);
+        }
+        Ok(cancel_flag)
+    }
+
+    fn cancel(&self, calc_id: Option<u64>) -> Result<(), String> {
+        let guard = self
+            .0
+            .lock()
+            .map_err(|_| "Failed to acquire cancellation lock".to_string())?;
+        if let Some(active) = guard.as_ref()
+            && calc_id.is_none_or(|id| id == active.calc_id)
+        {
+            active.cancel_flag.store(true, Ordering::Relaxed);
+        }
+        Ok(())
+    }
+
+    fn clear_if_same(&self, cancel_flag: &Arc<AtomicBool>) {
+        if let Ok(mut guard) = self.0.lock()
+            && guard
+                .as_ref()
+                .is_some_and(|active| Arc::ptr_eq(&active.cancel_flag, cancel_flag))
+        {
+            *guard = None;
+        }
+    }
+}
 
 fn escape_html(input: &str) -> String {
     let mut escaped = String::with_capacity(input.len());
@@ -108,19 +153,11 @@ fn serialize_hashes(format: &str, hashes: &[HashResult]) -> Result<String, Strin
 async fn calculate_file_hash(
     file_path: String,
     options: HashOptions,
+    calc_id: u64,
     on_progress: Channel<HashProgress>,
     cancel_state: tauri::State<'_, FileHashCancelState>,
 ) -> Result<FileHashOutcome, String> {
-    let cancel_flag = Arc::new(AtomicBool::new(false));
-    {
-        let mut guard = cancel_state
-            .0
-            .lock()
-            .map_err(|_| "Failed to acquire cancellation lock".to_string())?;
-        if let Some(previous) = guard.replace(Arc::clone(&cancel_flag)) {
-            previous.store(true, Ordering::Relaxed);
-        }
-    }
+    let cancel_flag = cancel_state.register(calc_id)?;
 
     let task_cancel = Arc::clone(&cancel_flag);
     let join_result = tokio::task::spawn_blocking(move || {
@@ -130,27 +167,17 @@ async fn calculate_file_hash(
     })
     .await;
 
-    if let Ok(mut guard) = cancel_state.0.lock()
-        && guard
-            .as_ref()
-            .is_some_and(|active| Arc::ptr_eq(active, &cancel_flag))
-    {
-        *guard = None;
-    }
+    cancel_state.clear_if_same(&cancel_flag);
 
     join_result.map_err(|err| format!("Hash task failed: {err}"))?
 }
 
 #[tauri::command]
-fn cancel_file_hash(cancel_state: tauri::State<'_, FileHashCancelState>) -> Result<(), String> {
-    let guard = cancel_state
-        .0
-        .lock()
-        .map_err(|_| "Failed to acquire cancellation lock".to_string())?;
-    if let Some(flag) = guard.as_ref() {
-        flag.store(true, Ordering::Relaxed);
-    }
-    Ok(())
+fn cancel_file_hash(
+    calc_id: Option<u64>,
+    cancel_state: tauri::State<'_, FileHashCancelState>,
+) -> Result<(), String> {
+    cancel_state.cancel(calc_id)
 }
 
 #[tauri::command]
@@ -250,5 +277,28 @@ mod tests {
         assert_eq!(escape_csv_field("MD5"), "MD5");
         assert_eq!(escape_csv_field("a,b\"c\nd"), "\"a,b\"\"c\nd\"");
         assert!(serialize_hashes("xml", &sample).is_err());
+    }
+
+    #[test]
+    fn cancel_state_ignores_stale_calc_ids() {
+        let state = FileHashCancelState::default();
+        let first = state.register(1).unwrap();
+        let second = state.register(2).unwrap();
+
+        assert!(first.load(Ordering::Relaxed));
+        assert!(!second.load(Ordering::Relaxed));
+
+        state.cancel(Some(1)).unwrap();
+        assert!(!second.load(Ordering::Relaxed));
+
+        state.cancel(Some(2)).unwrap();
+        assert!(second.load(Ordering::Relaxed));
+
+        state.clear_if_same(&first);
+        let third = state.register(3).unwrap();
+        assert!(!third.load(Ordering::Relaxed));
+        state.cancel(None).unwrap();
+        assert!(third.load(Ordering::Relaxed));
+        state.clear_if_same(&third);
     }
 }

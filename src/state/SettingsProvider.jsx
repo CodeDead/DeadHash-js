@@ -70,7 +70,9 @@ export const SettingsProvider = ({ children }) => {
     () => ({
       ...settings,
       t,
-      setLocale: (locale) => updateSetting('locale', locale),
+      setLocale: (locale) => {
+        if (isValidLocale(locale)) updateSetting('locale', locale);
+      },
       setAutoUpdate: (enabled) => updateSetting('autoUpdate', enabled),
       setCanDragDrop: (enabled) => updateSetting('canDragDrop', enabled),
       setShowHeaderThemeButton: (enabled) => updateSetting('showHeaderThemeButton', enabled),

@@ -1,13 +1,11 @@
 import { useLocation, useNavigate } from 'react-router';
 import { Divider, NavLink, Stack } from '@mantine/core';
-import {
-  IconFile,
-  IconFileText,
-  IconHelp,
-  IconInfoCircle,
-  IconKey,
-  IconSettings,
-} from '@tabler/icons-react';
+import IconFile from '@tabler/icons-react/icons/IconFile';
+import IconFileText from '@tabler/icons-react/icons/IconFileText';
+import IconHelp from '@tabler/icons-react/icons/IconHelp';
+import IconInfoCircle from '@tabler/icons-react/icons/IconInfoCircle';
+import IconKey from '@tabler/icons-react/icons/IconKey';
+import IconSettings from '@tabler/icons-react/icons/IconSettings';
 import { openHelpDocumentation } from '../services/tauri';
 import { useSettings } from '../state/settingsContext';
 

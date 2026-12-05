@@ -1,13 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, Menu } from '@mantine/core';
-import {
-  IconBraces,
-  IconCheck,
-  IconChevronDown,
-  IconFileCode,
-  IconFileSpreadsheet,
-  IconFileText,
-} from '@tabler/icons-react';
+import IconBraces from '@tabler/icons-react/icons/IconBraces';
+import IconCheck from '@tabler/icons-react/icons/IconCheck';
+import IconChevronDown from '@tabler/icons-react/icons/IconChevronDown';
+import IconFileCode from '@tabler/icons-react/icons/IconFileCode';
+import IconFileSpreadsheet from '@tabler/icons-react/icons/IconFileSpreadsheet';
+import IconFileText from '@tabler/icons-react/icons/IconFileText';
 import { exportHashes } from '../services/tauri';
 import { useSettings } from '../state/settingsContext';
 import { formatHashesCase } from '../utils/format';
@@ -19,16 +17,21 @@ const EXPORT_FORMATS = [
   { id: 'txt', label: 'TXT', icon: IconFileText },
 ];
 
+const EXPORT_FORMAT_LIST = EXPORT_FORMATS.map(({ label }) => label).join(', ');
+
 export const ExportButton = ({ hashes, onError }) => {
   const { t, uppercaseHashes, exportFormat, setExportFormat } = useSettings();
   const [exporting, setExporting] = useState(false);
+  const [exported, setExported] = useState(false);
   const exportingRef = useRef(false);
   const mountedRef = useRef(true);
+  const feedbackTimerRef = useRef(null);
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
     };
   }, []);
 
@@ -37,7 +40,14 @@ export const ExportButton = ({ hashes, onError }) => {
     exportingRef.current = true;
     setExporting(true);
     try {
-      await exportHashes(targetFormat, formatHashesCase(hashes, uppercaseHashes));
+      const saved = await exportHashes(targetFormat, formatHashesCase(hashes, uppercaseHashes));
+      if (saved && mountedRef.current) {
+        setExported(true);
+        if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
+        feedbackTimerRef.current = setTimeout(() => {
+          if (mountedRef.current) setExported(false);
+        }, 1500);
+      }
     } catch (error) {
       if (mountedRef.current) onError?.(String(error));
     } finally {
@@ -53,12 +63,23 @@ export const ExportButton = ({ hashes, onError }) => {
 
   return (
     <Button.Group>
-      <Button disabled={exporting} loading={exporting} onClick={() => handleExport(exportFormat)}>
+      <Button
+        color={exported ? 'green' : undefined}
+        leftSection={exported ? <IconCheck size={16} /> : null}
+        disabled={exporting}
+        loading={exporting}
+        onClick={() => handleExport(exportFormat)}
+      >
         {t.export} ({exportFormat.toUpperCase()})
       </Button>
       <Menu shadow="md" position="bottom-end">
         <Menu.Target>
-          <Button px="xs" disabled={exporting} aria-label={t.export}>
+          <Button
+            px="xs"
+            color={exported ? 'green' : undefined}
+            disabled={exporting}
+            aria-label={`${t.export} (${EXPORT_FORMAT_LIST})`}
+          >
             <IconChevronDown size={16} />
           </Button>
         </Menu.Target>

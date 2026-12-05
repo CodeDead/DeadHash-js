@@ -1,9 +1,25 @@
+import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+
+const { version: appVersion } = JSON.parse(
+  readFileSync(new URL('./package.json', import.meta.url), 'utf8'),
+);
 
 export default defineConfig({
   plugins: [react()],
   clearScreen: false,
+  define: {
+    __APP_VERSION__: JSON.stringify(appVersion),
+  },
+  resolve: {
+    alias: [
+      {
+        find: /^@tabler\/icons-react$/,
+        replacement: '@tabler/icons-react/dist/esm/icons/index.mjs',
+      },
+    ],
+  },
   server: {
     strictPort: true,
     watch: {

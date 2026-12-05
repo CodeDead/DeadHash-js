@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import {
   Button,
   Card,
@@ -33,25 +33,44 @@ const TextHashPage = () => {
     runTextCalculation,
   } = useHash();
   const textareaRef = useRef(null);
+  const loadingRef = useRef(text.loading);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    loadingRef.current = text.loading;
+  }, [text.loading]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const handleCopyText = () => {
-    copyFromInputOrValue(textareaRef.current, text.input).catch((error) => {
-      setTextError(String(error));
-    });
+    copyFromInputOrValue(textareaRef.current, textareaRef.current?.value ?? text.input).catch(
+      (error) => {
+        if (mountedRef.current) setTextError(String(error));
+      },
+    );
   };
 
   const handlePasteText = () => {
-    if (text.loading) return;
+    if (loadingRef.current) return;
     readClipboardText()
       .then((clipboardText) => {
-        setTextInput(mergePastedText(textareaRef.current, text.input, clipboardText));
+        if (!mountedRef.current || loadingRef.current) return;
+        const currentValue = textareaRef.current?.value ?? text.input;
+        setTextInput(mergePastedText(textareaRef.current, currentValue, clipboardText));
       })
       .catch((error) => {
-        setTextError(String(error));
+        if (mountedRef.current) setTextError(String(error));
       });
   };
 
-  const canClear = Boolean(text.input || text.hashes?.length > 0 || text.compareHash);
+  const canClear = Boolean(
+    text.input || text.hashes?.length > 0 || (text.comparing && text.compareHash),
+  );
 
   return (
     <>
@@ -130,6 +149,7 @@ const TextHashPage = () => {
           <HashResultList
             hashes={text.hashes}
             compareHash={text.comparing ? text.compareHash : null}
+            onError={setTextError}
           />
         </Stack>
       </Container>

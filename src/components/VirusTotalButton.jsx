@@ -1,5 +1,5 @@
 import { Button, Tooltip } from '@mantine/core';
-import { IconExternalLink } from '@tabler/icons-react';
+import IconExternalLink from '@tabler/icons-react/icons/IconExternalLink';
 import { openExternalUrl } from '../services/tauri';
 import { useSettings } from '../state/settingsContext';
 import { getVirusTotalFileUrl } from '../utils/virustotal';

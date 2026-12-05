@@ -1,14 +1,14 @@
 import { useRef } from 'react';
 import { Stack, Text, TextInput } from '@mantine/core';
-import { useHash } from '../state/hashContext';
+import { useHashAlgorithms } from '../state/hashContext';
 import { useSettings } from '../state/settingsContext';
-import { copyFromInputOrValue, readClipboardText } from '../utils/clipboard';
+import { copyFromInputOrValue, mergePastedText, readClipboardText } from '../utils/clipboard';
 import { analyzeCompareHash } from '../utils/compare';
 import { ContextMenuArea } from './ContextMenuArea';
 
 export const CompareHashInput = ({ value, onChange, onError }) => {
   const { t } = useSettings();
-  const { algorithms } = useHash();
+  const { algorithms } = useHashAlgorithms();
   const inputRef = useRef(null);
 
   const handleCopy = () => {
@@ -20,7 +20,8 @@ export const CompareHashInput = ({ value, onChange, onError }) => {
   const handlePaste = () => {
     readClipboardText()
       .then((text) => {
-        onChange(text);
+        const currentValue = inputRef.current?.value ?? value;
+        onChange(mergePastedText(inputRef.current, currentValue, text));
       })
       .catch((error) => {
         onError?.(String(error));

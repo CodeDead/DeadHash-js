@@ -130,16 +130,26 @@ export const sanitizeHttpUrl = (value) => {
   }
 };
 
+const createRequestSignal = (externalSignal) => {
+  const timeoutSignal =
+    typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+      ? AbortSignal.timeout(UPDATE_TIMEOUT_MS)
+      : undefined;
+
+  if (externalSignal && timeoutSignal && typeof AbortSignal.any === 'function') {
+    return AbortSignal.any([externalSignal, timeoutSignal]);
+  }
+  return externalSignal ?? timeoutSignal;
+};
+
 export const checkForAppUpdates = async ({
   getVersion = getAppVersion,
   getPlatform = getPlatformName,
   getArch = getPlatformArch,
   fetchImpl = fetch,
+  signal: externalSignal,
 } = {}) => {
-  const signal =
-    typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
-      ? AbortSignal.timeout(UPDATE_TIMEOUT_MS)
-      : undefined;
+  const signal = createRequestSignal(externalSignal);
 
   const [currentVersion, response] = await Promise.all([
     Promise.resolve()
@@ -179,11 +189,24 @@ export const checkForAppUpdates = async ({
     };
   }
 
+  const downloadUrl = sanitizeHttpUrl(platformInfo.downloadUrl);
+  const infoUrl = sanitizeHttpUrl(platformInfo.infoUrl);
+
+  if (!downloadUrl && !infoUrl) {
+    return {
+      updateAvailable: false,
+      platformSupported: false,
+      downloadUrl: null,
+      infoUrl: null,
+      version: remoteVersion,
+    };
+  }
+
   return {
     updateAvailable: true,
     platformSupported: true,
-    downloadUrl: sanitizeHttpUrl(platformInfo.downloadUrl),
-    infoUrl: sanitizeHttpUrl(platformInfo.infoUrl),
+    downloadUrl,
+    infoUrl,
     version: remoteVersion,
   };
 };

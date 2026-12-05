@@ -1,3 +1,15 @@
+export const canReadClipboard = (clipboard = globalThis.navigator?.clipboard) =>
+  typeof clipboard?.readText === 'function';
+
+export const copyTextToClipboard = async (text, clipboard = globalThis.navigator?.clipboard) => {
+  const value = text ?? '';
+  if (!clipboard?.writeText) {
+    throw new Error('Clipboard write is not available');
+  }
+  await clipboard.writeText(value);
+  return value;
+};
+
 export const copyFromInputOrValue = async (
   inputEl,
   fullValue,
@@ -13,15 +25,34 @@ export const copyFromInputOrValue = async (
     textToCopy = inputEl.value.slice(inputEl.selectionStart, inputEl.selectionEnd);
   }
 
-  if (!clipboard?.writeText) {
-    throw new Error('Clipboard write is not available');
+  return copyTextToClipboard(textToCopy, clipboard);
+};
+
+export const copySelectionOrValue = async (
+  containerEl,
+  fullValue,
+  selection = typeof globalThis.getSelection === 'function' ? globalThis.getSelection() : null,
+  clipboard = globalThis.navigator?.clipboard,
+) => {
+  let textToCopy = fullValue ?? '';
+  const selectedText = selection?.toString?.() ?? '';
+  if (
+    selectedText &&
+    containerEl &&
+    typeof containerEl.contains === 'function' &&
+    selection.anchorNode &&
+    selection.focusNode &&
+    containerEl.contains(selection.anchorNode) &&
+    containerEl.contains(selection.focusNode)
+  ) {
+    textToCopy = selectedText;
   }
-  await clipboard.writeText(textToCopy);
-  return textToCopy;
+
+  return copyTextToClipboard(textToCopy, clipboard);
 };
 
 export const readClipboardText = async (clipboard = globalThis.navigator?.clipboard) => {
-  if (!clipboard?.readText) {
+  if (!canReadClipboard(clipboard)) {
     throw new Error('Clipboard read is not available');
   }
   return clipboard.readText();

@@ -25,6 +25,7 @@ export const UpdateModal = ({ update, onClose, onError }) => {
       try {
         await openExternalUrl(update.infoUrl);
       } catch (error) {
+        onClose();
         onError?.(String(error));
       }
     }

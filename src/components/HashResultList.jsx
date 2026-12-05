@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import {
   ActionIcon,
   Alert,
@@ -10,19 +11,17 @@ import {
   Title,
   Tooltip,
 } from '@mantine/core';
-import { useClipboard } from '@mantine/hooks';
-import {
-  IconBolt,
-  IconCheck,
-  IconClock,
-  IconCopy,
-  IconFile,
-  IconLetterCaseLower,
-  IconLetterCaseUpper,
-  IconX,
-} from '@tabler/icons-react';
-import { useHash } from '../state/hashContext';
+import IconBolt from '@tabler/icons-react/icons/IconBolt';
+import IconCheck from '@tabler/icons-react/icons/IconCheck';
+import IconClock from '@tabler/icons-react/icons/IconClock';
+import IconCopy from '@tabler/icons-react/icons/IconCopy';
+import IconFile from '@tabler/icons-react/icons/IconFile';
+import IconLetterCaseLower from '@tabler/icons-react/icons/IconLetterCaseLower';
+import IconLetterCaseUpper from '@tabler/icons-react/icons/IconLetterCaseUpper';
+import IconX from '@tabler/icons-react/icons/IconX';
+import { useHashAlgorithms } from '../state/hashContext';
 import { useSettings } from '../state/settingsContext';
+import { copyTextToClipboard } from '../utils/clipboard';
 import { evaluateComparison } from '../utils/compare';
 import {
   formatBytes,
@@ -32,15 +31,41 @@ import {
 } from '../utils/format';
 import { HashResultCard } from './HashResultCard';
 
-export const HashResultList = ({ hashes, compareHash, stats }) => {
+export const HashResultList = ({ hashes, compareHash, stats, onError }) => {
   const { t, uppercaseHashes, setUppercaseHashes } = useSettings();
-  const { algorithms } = useHash();
-  const clipboard = useClipboard({ timeout: 1500 });
+  const { algorithms } = useHashAlgorithms();
+  const [copiedAll, setCopiedAll] = useState(false);
+  const timerRef = useRef(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, []);
 
   if (!hashes?.length) return null;
 
   const comparison = evaluateComparison(hashes, compareHash, algorithms);
   const throughput = stats ? formatThroughput(stats.totalBytes, stats.elapsedMs) : null;
+  const trimmedCompareLower = compareHash?.trim().toLowerCase() ?? '';
+
+  const handleCopyAll = () => {
+    copyTextToClipboard(formatHashesForClipboard(hashes, uppercaseHashes))
+      .then(() => {
+        if (!mountedRef.current) return;
+        setCopiedAll(true);
+        if (timerRef.current) clearTimeout(timerRef.current);
+        timerRef.current = setTimeout(() => {
+          if (mountedRef.current) setCopiedAll(false);
+        }, 1500);
+      })
+      .catch((error) => {
+        if (mountedRef.current) onError?.(String(error));
+      });
+  };
 
   const mismatchDetails = [];
   if (comparison && !comparison.matched) {
@@ -102,13 +127,13 @@ export const HashResultList = ({ hashes, compareHash, stats }) => {
           </Tooltip>
 
           <Button
-            variant={clipboard.copied ? 'light' : 'default'}
+            variant={copiedAll ? 'light' : 'default'}
             size="xs"
-            color={clipboard.copied ? 'green' : undefined}
-            leftSection={clipboard.copied ? <IconCheck size={14} /> : <IconCopy size={14} />}
-            onClick={() => clipboard.copy(formatHashesForClipboard(hashes, uppercaseHashes))}
+            color={copiedAll ? 'green' : undefined}
+            leftSection={copiedAll ? <IconCheck size={14} /> : <IconCopy size={14} />}
+            onClick={handleCopyAll}
           >
-            {clipboard.copied ? t.copied : t.copyAll}
+            {copiedAll ? t.copied : t.copyAll}
           </Button>
         </Group>
       </Group>
@@ -138,7 +163,10 @@ export const HashResultList = ({ hashes, compareHash, stats }) => {
             key={`${item.type}-${item.hash}`}
             hashType={item.type}
             hash={item.hash}
-            compareHash={compareHash}
+            isMatch={
+              Boolean(trimmedCompareLower) && trimmedCompareLower === item.hash.toLowerCase()
+            }
+            onError={onError}
           />
         ))}
       </Stack>

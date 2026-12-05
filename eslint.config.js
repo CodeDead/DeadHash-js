@@ -17,6 +17,7 @@ export default [
       globals: {
         ...globals.browser,
         ...globals.es2026,
+        __APP_VERSION__: 'readonly',
       },
       parserOptions: {
         ecmaFeatures: {

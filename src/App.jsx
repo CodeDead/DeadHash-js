@@ -1,11 +1,12 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
-import { BrowserRouter, Route, Routes } from 'react-router';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { AppShell, Center, Loader, MantineProvider } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { AlertModal } from './components/AlertModal';
 import { AppHeader } from './components/AppHeader';
 import { AppNavbar } from './components/AppNavbar';
 import { DropZone } from './components/DropZone';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { UpdateModal } from './components/UpdateModal';
 import { checkForAppUpdates } from './services/updater';
 import { useHashActions } from './state/hashContext';
@@ -19,76 +20,83 @@ const AboutPage = lazy(() => import('./pages/AboutPage'));
 const App = () => {
   const { canDragDrop, autoUpdate, t } = useSettings();
   const { setFilePath } = useHashActions();
+  const initialAutoUpdateRef = useRef(autoUpdate);
   const updateCheckedRef = useRef(false);
   const [startupUpdate, setStartupUpdate] = useState(null);
   const [appError, setAppError] = useState(null);
   const [navOpened, { toggle: toggleNav, close: closeNav }] = useDisclosure(false);
 
   useEffect(() => {
-    if (!autoUpdate || updateCheckedRef.current) return undefined;
+    if (!initialAutoUpdateRef.current || updateCheckedRef.current) return undefined;
 
-    updateCheckedRef.current = true;
     let active = true;
+    const controller = new AbortController();
 
-    checkForAppUpdates()
+    checkForAppUpdates({ signal: controller.signal })
       .then((res) => {
-        if (active && res?.updateAvailable) setStartupUpdate(res);
+        if (!active) return;
+        updateCheckedRef.current = true;
+        if (res?.updateAvailable) setStartupUpdate(res);
       })
       .catch(() => {
+        if (active) updateCheckedRef.current = true;
         // Silently ignore startup update network errors
       });
 
     return () => {
       active = false;
+      controller.abort();
     };
-  }, [autoUpdate]);
+  }, []);
 
   return (
     <MantineProvider defaultColorScheme="auto" deduplicateInlineStyles>
-      <BrowserRouter>
-        <DropZone enabled={canDragDrop} onDrop={setFilePath} reRoute="/file">
-          <AppShell
-            header={{ height: 56 }}
-            navbar={{ width: 240, breakpoint: 'sm', collapsed: { mobile: !navOpened } }}
-          >
-            <AppShell.Header>
-              <AppHeader navOpened={navOpened} onToggleNav={toggleNav} />
-            </AppShell.Header>
-            <AppShell.Navbar p="sm">
-              <AppNavbar onNavigate={closeNav} onError={setAppError} />
-            </AppShell.Navbar>
-            <AppShell.Main>
-              <AlertModal
-                opened={Boolean(appError)}
-                title={t.errorTitle}
-                message={appError}
-                onClose={() => setAppError(null)}
-              />
-              <UpdateModal
-                update={startupUpdate}
-                onClose={() => setStartupUpdate(null)}
-                onError={setAppError}
-              />
-              <Suspense
-                fallback={
-                  <Center mt="xl">
-                    <Loader />
-                  </Center>
-                }
-              >
-                <Routes>
-                  <Route path="/" element={<FileHashPage />} />
-                  <Route path="/file" element={<FileHashPage />} />
-                  <Route path="/text" element={<TextHashPage />} />
-                  <Route path="/settings" element={<SettingsPage />} />
-                  <Route path="/about" element={<AboutPage />} />
-                  <Route path="*" element={<FileHashPage />} />
-                </Routes>
-              </Suspense>
-            </AppShell.Main>
-          </AppShell>
-        </DropZone>
-      </BrowserRouter>
+      <ErrorBoundary title={t.errorTitle}>
+        <BrowserRouter>
+          <DropZone enabled={canDragDrop} onDrop={setFilePath} reRoute="/file">
+            <AppShell
+              header={{ height: 56 }}
+              navbar={{ width: 240, breakpoint: 'sm', collapsed: { mobile: !navOpened } }}
+            >
+              <AppShell.Header>
+                <AppHeader navOpened={navOpened} onToggleNav={toggleNav} />
+              </AppShell.Header>
+              <AppShell.Navbar p="sm">
+                <AppNavbar onNavigate={closeNav} onError={setAppError} />
+              </AppShell.Navbar>
+              <AppShell.Main>
+                <AlertModal
+                  opened={Boolean(appError)}
+                  title={t.errorTitle}
+                  message={appError}
+                  onClose={() => setAppError(null)}
+                />
+                <UpdateModal
+                  update={startupUpdate}
+                  onClose={() => setStartupUpdate(null)}
+                  onError={setAppError}
+                />
+                <Suspense
+                  fallback={
+                    <Center mt="xl">
+                      <Loader />
+                    </Center>
+                  }
+                >
+                  <Routes>
+                    <Route path="/" element={<FileHashPage />} />
+                    <Route path="/file" element={<FileHashPage />} />
+                    <Route path="/text" element={<TextHashPage />} />
+                    <Route path="/settings" element={<SettingsPage />} />
+                    <Route path="/about" element={<AboutPage />} />
+                    <Route path="*" element={<Navigate to="/file" replace />} />
+                  </Routes>
+                </Suspense>
+              </AppShell.Main>
+            </AppShell>
+          </DropZone>
+        </BrowserRouter>
+      </ErrorBoundary>
     </MantineProvider>
   );
 };
