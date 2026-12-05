@@ -179,6 +179,9 @@ const createRequestSignal = (externalSignal) => {
   return { signal: controller.signal, cleanup };
 };
 
+export const shouldCheckForUpdates = ({ autoUpdate, isFlatpak, isFlatpakResolved }) =>
+  Boolean(autoUpdate && isFlatpakResolved && !isFlatpak);
+
 export const checkForAppUpdates = async ({
   getVersion = getAppVersion,
   getPlatform = getPlatformName,

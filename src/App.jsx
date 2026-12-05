@@ -9,7 +9,7 @@ import { DropZone } from './components/DropZone';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { UpdateModal } from './components/UpdateModal';
 import FileHashPage from './pages/FileHashPage';
-import { checkForAppUpdates } from './services/updater';
+import { checkForAppUpdates, shouldCheckForUpdates } from './services/updater';
 import { useHashActions } from './state/hashContext';
 import { useSettings } from './state/settingsContext';
 
@@ -18,7 +18,7 @@ const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const AboutPage = lazy(() => import('./pages/AboutPage'));
 
 const App = () => {
-  const { canDragDrop, autoUpdate, t } = useSettings();
+  const { canDragDrop, autoUpdate, isFlatpak, isFlatpakResolved, t } = useSettings();
   const { setFilePath } = useHashActions();
   const initialAutoUpdateRef = useRef(autoUpdate);
   const updateCheckedRef = useRef(false);
@@ -27,7 +27,17 @@ const App = () => {
   const [navOpened, { toggle: toggleNav, close: closeNav }] = useDisclosure(false);
 
   useEffect(() => {
-    if (!initialAutoUpdateRef.current || updateCheckedRef.current) return undefined;
+    if (updateCheckedRef.current || !isFlatpakResolved) return undefined;
+    if (
+      !shouldCheckForUpdates({
+        autoUpdate: initialAutoUpdateRef.current,
+        isFlatpak,
+        isFlatpakResolved,
+      })
+    ) {
+      updateCheckedRef.current = true;
+      return undefined;
+    }
 
     let active = true;
     const controller = new AbortController();
@@ -47,7 +57,7 @@ const App = () => {
       active = false;
       controller.abort();
     };
-  }, []);
+  }, [isFlatpak, isFlatpakResolved]);
 
   return (
     <MantineProvider defaultColorScheme="auto" deduplicateInlineStyles>

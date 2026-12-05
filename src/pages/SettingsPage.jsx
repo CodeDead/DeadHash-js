@@ -36,6 +36,8 @@ const SettingsPage = () => {
   const {
     locale,
     autoUpdate,
+    isFlatpak,
+    isFlatpakResolved,
     canDragDrop,
     showHeaderThemeButton,
     showHeaderLanguageButton,
@@ -51,6 +53,7 @@ const SettingsPage = () => {
     setUppercaseHashes,
     resetSettings,
   } = useSettings();
+  const showUpdateControls = isFlatpakResolved && !isFlatpak;
   const { algorithms } = useHashAlgorithms();
   const { setAlgorithmEnabled, resetAlgorithms } = useHashActions();
   const { colorScheme, setColorScheme } = useMantineColorScheme();
@@ -68,13 +71,15 @@ const SettingsPage = () => {
     <>
       <PageHeader title={t.settings} subtitle={t.settingsSubtitle} />
       <Container size="lg" py="md">
-        <UpdateCheckModals
-          result={result}
-          error={error}
-          onClearResult={clearResult}
-          onClearError={clearError}
-          onError={setError}
-        />
+        {showUpdateControls ? (
+          <UpdateCheckModals
+            result={result}
+            error={error}
+            onClearResult={clearResult}
+            onClearError={clearError}
+            onError={setError}
+          />
+        ) : null}
 
         <Stack gap="lg">
           <div>
@@ -83,11 +88,13 @@ const SettingsPage = () => {
             </Title>
             <Card withBorder>
               <Stack gap="sm">
-                <Checkbox
-                  checked={autoUpdate}
-                  onChange={(e) => setAutoUpdate(e.currentTarget.checked)}
-                  label={t.autoUpdate}
-                />
+                {showUpdateControls ? (
+                  <Checkbox
+                    checked={autoUpdate}
+                    onChange={(e) => setAutoUpdate(e.currentTarget.checked)}
+                    label={t.autoUpdate}
+                  />
+                ) : null}
                 <Checkbox
                   checked={canDragDrop}
                   onChange={(e) => setCanDragDrop(e.currentTarget.checked)}
@@ -212,10 +219,12 @@ const SettingsPage = () => {
             </Card>
           </div>
 
-          <Group justify="space-between">
-            <Button onClick={checkUpdates} loading={loading}>
-              {t.checkForUpdates}
-            </Button>
+          <Group justify={showUpdateControls ? 'space-between' : 'flex-end'}>
+            {showUpdateControls ? (
+              <Button onClick={checkUpdates} loading={loading}>
+                {t.checkForUpdates}
+              </Button>
+            ) : null}
             <Button variant="outline" color="red" onClick={() => setConfirmOpen(true)}>
               {t.reset}
             </Button>

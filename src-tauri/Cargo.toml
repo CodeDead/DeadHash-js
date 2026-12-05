@@ -6,18 +6,22 @@ authors = ["CodeDead <admin@codedead.com>"]
 license = "GPL-3.0-only"
 repository = "https://github.com/CodeDead/DeadHash-js"
 edition = "2024"
-rust-version = "1.100.1"
+rust-version = "1.94"
 
 [lib]
 name = "deadhash_lib"
 crate-type = ["rlib"]
+
+[features]
+default = ["tauri-plugin-dialog/gtk3"]
+flatpak = ["tauri-plugin-dialog/xdg-portal"]
 
 [build-dependencies]
 tauri-build = { version = "2.8.0", features = [] }
 
 [dependencies]
 tauri = { version = "2.13.0", features = [] }
-tauri-plugin-dialog = "2.9.0"
+tauri-plugin-dialog = { version = "2.9.0", default-features = false }
 tauri-plugin-opener = "2.7.3"
 tauri-plugin-os = "2.4.0"
 serde = { version = "1.0.229", features = ["derive"] }

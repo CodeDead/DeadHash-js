@@ -52,6 +52,11 @@ export const openExternalUrl = (url) => openUrl(url);
 
 export const openHelpDocumentation = () => invoke('open_help_documentation');
 
+export const isFlatpak = () =>
+  invoke('is_flatpak')
+    .then((result) => Boolean(result))
+    .catch(() => false);
+
 export const getAppVersion = () => getVersion();
 
 export const getPlatformName = () => platform();

@@ -63,6 +63,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y \
+            appstream \
+            desktop-file-utils \
             libwebkit2gtk-4.1-dev \
             libayatana-appindicator3-dev \
             librsvg2-dev \
@@ -97,6 +99,16 @@ jobs:
 
       - name: Run Clippy
         run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings -D dead_code
+
+      - name: Run Clippy (Flatpak portal dialogs)
+        if: startsWith(matrix.os, 'ubuntu-')
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --no-default-features --features flatpak -- -D warnings -D dead_code
+
+      - name: Validate Linux desktop and AppStream metadata
+        if: startsWith(matrix.os, 'ubuntu-')
+        run: |
+          desktop-file-validate packaging/linux/com.codedead.deadhash.desktop
+          appstreamcli validate --pedantic --no-net packaging/linux/com.codedead.deadhash.metainfo.xml
 
       - name: Run Rust tests
         run: cargo test --manifest-path src-tauri/Cargo.toml

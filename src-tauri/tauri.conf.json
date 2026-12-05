@@ -10,13 +10,12 @@
     "frontendDist": "../dist"
   },
   "app": {
+    "enableGTKAppId": true,
     "windows": [
       {
         "title": "DeadHash",
         "width": 960,
         "height": 560,
-        "minWidth": 640,
-        "minHeight": 420,
         "decorations": true,
         "dragDropEnabled": true
       }

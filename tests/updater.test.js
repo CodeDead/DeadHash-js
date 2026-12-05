@@ -6,6 +6,7 @@ import {
   isNewerVersion,
   normalizeArch,
   sanitizeHttpUrl,
+  shouldCheckForUpdates,
 } from '../src/services/updater.js';
 
 test('isNewerVersion follows SemVer precedence including prereleases', () => {
@@ -183,5 +184,24 @@ test('findMatchingPlatform skips entries with invalid URLs in favor of valid por
   assert.equal(
     findMatchingPlatform(platforms, 'macos', 'arm64')?.downloadUrl,
     'https://example.com/mac',
+  );
+});
+
+test('shouldCheckForUpdates suppresses checks until Flatpak detection resolves and inside Flatpak', () => {
+  assert.equal(
+    shouldCheckForUpdates({ autoUpdate: true, isFlatpak: false, isFlatpakResolved: false }),
+    false,
+  );
+  assert.equal(
+    shouldCheckForUpdates({ autoUpdate: true, isFlatpak: true, isFlatpakResolved: true }),
+    false,
+  );
+  assert.equal(
+    shouldCheckForUpdates({ autoUpdate: false, isFlatpak: false, isFlatpakResolved: true }),
+    false,
+  );
+  assert.equal(
+    shouldCheckForUpdates({ autoUpdate: true, isFlatpak: false, isFlatpakResolved: true }),
+    true,
   );
 });

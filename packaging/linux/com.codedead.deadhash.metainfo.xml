@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.codedead.deadhash</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+
+  <name>DeadHash</name>
+  <summary>Calculate and verify file and text hashes and checksums</summary>
+
+  <developer id="com.codedead">
+    <name>CodeDead</name>
+  </developer>
+
+  <description>
+    <p>
+      DeadHash is a free and open-source desktop utility for calculating and verifying file and
+      text hashes and checksums using fast, parallel native Rust implementations.
+    </p>
+    <p>Key features:</p>
+    <ul>
+      <li>Supports SHA-224, SHA-256, SHA-384, SHA-512, SHA3-256, SHA3-512, BLAKE2b-512, BLAKE2s-256, BLAKE3, MD4, MD5, SHA-1, RIPEMD-160, CRC1, CRC8, CRC16, CRC24, CRC32, and XXH3-64</li>
+      <li>Multi-core streaming file hashing with live progress, cancellation, and throughput statistics</li>
+      <li>Case-insensitive hash comparison with match and mismatch indicators</li>
+      <li>Atomic export of calculated hashes to CSV, JSON, HTML, and plain text</li>
+      <li>One-click VirusTotal lookup for calculated file hashes</li>
+      <li>Automatic Light and Dark theme detection with localization in 11 languages</li>
+    </ul>
+  </description>
+
+  <launchable type="desktop-id">com.codedead.deadhash.desktop</launchable>
+
+  <url type="homepage">https://codedead.com</url>
+  <url type="vcs-browser">https://github.com/CodeDead/DeadHash-js</url>
+  <url type="bugtracker">https://github.com/CodeDead/DeadHash-js/issues</url>
+
+  <branding>
+    <color type="primary" scheme_preference="light">#d8e4f0</color>
+    <color type="primary" scheme_preference="dark">#2f3e4e</color>
+  </branding>
+
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+
+  <recommends>
+    <display_length compare="ge">640</display_length>
+  </recommends>
+
+  <content_rating type="oars-1.1" />
+
+  <screenshots>
+    <screenshot type="default">
+      <image>https://raw.githubusercontent.com/CodeDead/DeadHash-js/main/docs/screenshots/file.png</image>
+      <caption>File hash calculation in dark theme</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/CodeDead/DeadHash-js/main/docs/screenshots/light.png</image>
+      <caption>File hash calculation in light theme</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/CodeDead/DeadHash-js/main/docs/screenshots/text.png</image>
+      <caption>Text hash calculation</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/CodeDead/DeadHash-js/main/docs/screenshots/settings.png</image>
+      <caption>Configurable cryptographic, CRC, and non-cryptographic algorithms</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/CodeDead/DeadHash-js/main/docs/screenshots/main.png</image>
+      <caption>Main file hash window</caption>
+    </screenshot>
+  </screenshots>
+
+  <releases>
+    <release version="3.0.0~beta.3" type="development" date="2026-12-05">
+      <url type="details">https://github.com/CodeDead/DeadHash-js/releases</url>
+      <description>
+        <p>Beta release built with Tauri v2, Rust, React, and Mantine.</p>
+      </description>
+    </release>
+  </releases>
+</component>

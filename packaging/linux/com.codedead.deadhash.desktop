@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=DeadHash
+Comment=Calculate and verify file and text hashes and checksums
+Exec=deadhash
+Icon=com.codedead.deadhash
+Terminal=false
+Categories=Utility;
+Keywords=hash;checksum;sha256;sha512;md5;blake3;crc32;verify;
+StartupNotify=true
+StartupWMClass=com.codedead.deadhash

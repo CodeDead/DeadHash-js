@@ -359,25 +359,54 @@ async fn export_hashes(
     .map_err(|err| format!("Export task failed: {err}"))?
 }
 
+#[cfg(any(target_os = "linux", test))]
+fn is_flatpak_env(flatpak_id: Option<&std::ffi::OsStr>, flatpak_info_exists: bool) -> bool {
+    flatpak_id.is_some_and(|value| !value.is_empty()) || flatpak_info_exists
+}
+
+fn is_running_in_flatpak() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        is_flatpak_env(
+            std::env::var_os("FLATPAK_ID").as_deref(),
+            Path::new("/.flatpak-info").exists(),
+        )
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        false
+    }
+}
+
+fn find_existing_file(candidates: impl IntoIterator<Item = PathBuf>) -> Option<PathBuf> {
+    candidates.into_iter().find(|path| path.is_file())
+}
+
+#[tauri::command]
+fn is_flatpak() -> bool {
+    is_running_in_flatpak()
+}
+
 #[tauri::command]
 async fn open_help_documentation(app: tauri::AppHandle) -> Result<(), String> {
     tokio::task::spawn_blocking(move || {
-        let resource_path = app
-            .path()
-            .resolve("docs/help.pdf", BaseDirectory::Resource)
-            .ok()
-            .filter(|path| path.is_file());
+        let mut candidates = Vec::new();
+        if let Ok(resource_path) = app.path().resolve("docs/help.pdf", BaseDirectory::Resource) {
+            candidates.push(resource_path);
+        }
+
+        #[cfg(target_os = "linux")]
+        {
+            candidates.push(PathBuf::from("/app/lib/DeadHash/docs/help.pdf"));
+            candidates.push(PathBuf::from("/app/share/deadhash/docs/help.pdf"));
+        }
 
         #[cfg(debug_assertions)]
-        let help_path = resource_path.or_else(|| {
-            let dev_path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../docs/help.pdf");
-            dev_path.is_file().then_some(dev_path)
-        });
+        {
+            candidates.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../docs/help.pdf"));
+        }
 
-        #[cfg(not(debug_assertions))]
-        let help_path = resource_path;
-
-        let help_path = help_path.ok_or_else(|| {
+        let help_path = find_existing_file(candidates).ok_or_else(|| {
             "Help documentation file (docs/help.pdf) could not be found".to_string()
         })?;
 
@@ -402,6 +431,7 @@ pub fn run() {
             calculate_text_hash,
             cancel_text_hash,
             export_hashes,
+            is_flatpak,
             open_help_documentation
         ])
         .run(tauri::generate_context!())
@@ -488,5 +518,33 @@ mod tests {
         assert_eq!(fs::read_to_string(&target).unwrap(), "second");
 
         let _ = fs::remove_file(&target);
+    }
+
+    #[test]
+    fn detects_flatpak_environment() {
+        use std::ffi::OsStr;
+
+        assert!(!is_flatpak_env(None, false));
+        assert!(!is_flatpak_env(Some(OsStr::new("")), false));
+        assert!(is_flatpak_env(
+            Some(OsStr::new("com.codedead.deadhash")),
+            false
+        ));
+        assert!(is_flatpak_env(None, true));
+    }
+
+    #[test]
+    fn finds_first_existing_candidate_file() {
+        let missing =
+            std::env::temp_dir().join(format!("deadhash_missing_help_{}.pdf", std::process::id()));
+        let existing =
+            std::env::temp_dir().join(format!("deadhash_existing_help_{}.pdf", std::process::id()));
+        fs::write(&existing, b"%PDF-1.4").unwrap();
+
+        let resolved = find_existing_file([missing.clone(), existing.clone()]);
+        assert_eq!(resolved.as_deref(), Some(existing.as_path()));
+        assert_eq!(find_existing_file([missing]), None);
+
+        let _ = fs::remove_file(&existing);
     }
 }

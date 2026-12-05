@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { getMessages, isValidLocale, loadMessages } from '../i18n';
+import { isFlatpak } from '../services/tauri';
 import {
   HashDisplayContext,
   LocaleContext,
@@ -11,10 +12,26 @@ import { removeStoredValue, writeStoredValue } from './storage';
 
 export const SettingsProvider = ({ children }) => {
   const [settings, setSettings] = useState(() => loadInitialSettings());
+  const [flatpakState, setFlatpakState] = useState({ resolved: false, value: false });
   const [loadedLocale, setLoadedLocale] = useState(() => ({
     code: settings.locale,
     messages: getMessages(settings.locale),
   }));
+
+  useEffect(() => {
+    let active = true;
+    isFlatpak()
+      .then((value) => {
+        if (active) setFlatpakState({ resolved: true, value: Boolean(value) });
+      })
+      .catch(() => {
+        if (active) setFlatpakState({ resolved: true, value: false });
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     document.documentElement.lang = settings.locale;
@@ -145,10 +162,12 @@ export const SettingsProvider = ({ children }) => {
   const value = useMemo(
     () => ({
       ...settings,
+      isFlatpak: flatpakState.value,
+      isFlatpakResolved: flatpakState.resolved,
       t,
       ...actionsValue,
     }),
-    [settings, t, actionsValue],
+    [settings, flatpakState, t, actionsValue],
   );
 
   return (
