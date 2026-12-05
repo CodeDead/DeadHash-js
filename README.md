@@ -30,6 +30,7 @@ Built with [Tauri v2](https://v2.tauri.app/) (Rust `1.100.1`), [Vite](https://vi
 
 - Parallel multi-core native streaming hashing in Rust (with SIMD-accelerated BLAKE3, CRC32, and XXH3-64), real-time progress bar, and mid-calculation cancellation
 - Case-insensitive hash comparison with visual match highlighting
+- One-click VirusTotal lookup for calculated file hashes (using SHA-256, SHA-1, or MD5)
 - Native file picker, window drag-and-drop, and CSV/JSON/HTML/TXT export
 - Automatic system Light/Dark theme detection with manual override
 - Persistent navigation sidebar, optional page headers, and configurable header shortcuts for theme switching and language selection
