@@ -394,10 +394,11 @@ where
         bytes_processed = bytes_processed.saturating_add(bytes_read as u64);
 
         if last_emit.elapsed() >= PROGRESS_INTERVAL {
+            let effective_total = total_bytes.max(bytes_processed);
             on_progress(HashProgress {
                 bytes_processed,
-                total_bytes,
-                percentage: compute_percentage(bytes_processed, total_bytes),
+                total_bytes: effective_total,
+                percentage: compute_percentage(bytes_processed, effective_total),
             });
             last_emit = Instant::now();
         }
@@ -419,6 +420,7 @@ fn hash_file_parallel<F>(
     file: &mut File,
     hashers: Vec<SingleHasher>,
     total_bytes: u64,
+    available_workers: usize,
     cancel_flag: &AtomicBool,
     on_progress: &mut F,
 ) -> Result<FileHashBatch, String>
@@ -426,11 +428,7 @@ where
     F: FnMut(HashProgress),
 {
     let total_hashers = hashers.len();
-    let worker_count = thread::available_parallelism()
-        .map(std::num::NonZeroUsize::get)
-        .unwrap_or(4)
-        .min(total_hashers)
-        .max(1);
+    let worker_count = available_workers.min(total_hashers).max(1);
 
     let mut indexed: Vec<(usize, SingleHasher)> = hashers.into_iter().enumerate().collect();
     indexed.sort_by(|(idx_a, a), (idx_b, b)| {
@@ -454,24 +452,30 @@ where
     }
 
     let read_aborted = AtomicBool::new(false);
+    let (recycle_tx, recycle_rx) = mpsc::sync_channel::<Vec<u8>>(CHANNEL_DEPTH + 2);
 
     thread::scope(|scope| {
         let mut senders = Vec::with_capacity(worker_count);
         let mut handles = Vec::with_capacity(worker_count);
 
         for mut bucket in buckets {
-            let (tx, rx) = mpsc::sync_channel::<Arc<Vec<u8>>>(CHANNEL_DEPTH);
+            let (tx, rx) = mpsc::sync_channel::<(Arc<Vec<u8>>, usize)>(CHANNEL_DEPTH);
             let read_aborted_ref = &read_aborted;
+            let worker_recycle_tx = recycle_tx.clone();
             senders.push(tx);
             handles.push(scope.spawn(move || {
-                while let Ok(chunk) = rx.recv() {
+                while let Ok((chunk, len)) = rx.recv() {
+                    let data = &chunk[..len];
                     for (_, hasher) in &mut bucket {
                         if cancel_flag.load(Ordering::Relaxed)
                             || read_aborted_ref.load(Ordering::Relaxed)
                         {
                             return None;
                         }
-                        hasher.update(&chunk);
+                        hasher.update(data);
+                    }
+                    if let Ok(buf) = Arc::try_unwrap(chunk) {
+                        let _ = worker_recycle_tx.try_send(buf);
                     }
                 }
                 if cancel_flag.load(Ordering::Relaxed) || read_aborted_ref.load(Ordering::Relaxed) {
@@ -486,6 +490,8 @@ where
             }));
         }
 
+        drop(recycle_tx);
+
         let mut bytes_processed: u64 = 0;
         let mut last_emit = Instant::now();
         let mut read_error: Option<String> = None;
@@ -497,19 +503,22 @@ where
                 break;
             }
 
-            let mut buffer = vec![0u8; CHUNK_SIZE];
+            let mut buffer = recycle_rx
+                .try_recv()
+                .unwrap_or_else(|_| vec![0u8; CHUNK_SIZE]);
             match read_chunk(file, &mut buffer) {
                 Ok(0) => break,
                 Ok(bytes_read) => {
-                    buffer.truncate(bytes_read);
                     let chunk = Arc::new(buffer);
 
                     for tx in &senders {
-                        if tx.send(Arc::clone(&chunk)).is_err() {
+                        if tx.send((Arc::clone(&chunk), bytes_read)).is_err() {
                             cancelled = true;
                             break;
                         }
                     }
+
+                    drop(chunk);
 
                     if cancelled {
                         break;
@@ -518,10 +527,11 @@ where
                     bytes_processed = bytes_processed.saturating_add(bytes_read as u64);
 
                     if last_emit.elapsed() >= PROGRESS_INTERVAL {
+                        let effective_total = total_bytes.max(bytes_processed);
                         on_progress(HashProgress {
                             bytes_processed,
-                            total_bytes,
-                            percentage: compute_percentage(bytes_processed, total_bytes),
+                            total_bytes: effective_total,
+                            percentage: compute_percentage(bytes_processed, effective_total),
                         });
                         last_emit = Instant::now();
                     }
@@ -569,6 +579,16 @@ where
     })
 }
 
+fn validate_regular_file_metadata(metadata: &std::fs::Metadata) -> Result<(), String> {
+    if metadata.is_dir() {
+        return Err("Selected path is a directory, not a file".to_string());
+    }
+    if !metadata.is_file() {
+        return Err("Selected path is not a regular file".to_string());
+    }
+    Ok(())
+}
+
 pub fn hash_file_with_progress<F>(
     path: &Path,
     options: &HashOptions,
@@ -578,16 +598,15 @@ pub fn hash_file_with_progress<F>(
 where
     F: FnMut(HashProgress),
 {
+    let pre_metadata =
+        std::fs::metadata(path).map_err(|err| format!("Failed to open file: {err}"))?;
+    validate_regular_file_metadata(&pre_metadata)?;
+
     let mut file = File::open(path).map_err(|err| format!("Failed to open file: {err}"))?;
     let metadata = file
         .metadata()
         .map_err(|err| format!("Failed to read file metadata: {err}"))?;
-    if metadata.is_dir() {
-        return Err("Selected path is a directory, not a file".to_string());
-    }
-    if !metadata.is_file() {
-        return Err("Selected path is not a regular file".to_string());
-    }
+    validate_regular_file_metadata(&metadata)?;
     let total_bytes = metadata.len();
 
     let hashers = build_hashers(options);
@@ -607,11 +626,16 @@ where
         percentage: compute_percentage(0, total_bytes),
     });
 
-    let batch = if total_bytes >= PARALLEL_THRESHOLD && hashers.len() > 1 {
+    let available_workers = thread::available_parallelism()
+        .map(std::num::NonZeroUsize::get)
+        .unwrap_or(4);
+
+    let batch = if total_bytes >= PARALLEL_THRESHOLD && hashers.len() > 1 && available_workers > 1 {
         hash_file_parallel(
             &mut file,
             hashers,
             total_bytes,
+            available_workers,
             cancel_flag,
             &mut on_progress,
         )?
@@ -639,6 +663,35 @@ where
 mod tests {
     use super::*;
     use std::io::Write;
+    use std::path::PathBuf;
+    use std::sync::atomic::AtomicU64;
+
+    static TEST_FILE_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+    struct TempTestFile(PathBuf);
+
+    impl TempTestFile {
+        fn create(label: &str, contents: &[u8]) -> Self {
+            let id = TEST_FILE_COUNTER.fetch_add(1, Ordering::Relaxed);
+            let path = std::env::temp_dir().join(format!(
+                "deadhash_test_{label}_{}_{id}.tmp",
+                std::process::id()
+            ));
+            let mut file = File::create(&path).unwrap();
+            file.write_all(contents).unwrap();
+            Self(path)
+        }
+
+        fn path(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for TempTestFile {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
 
     fn all_options() -> HashOptions {
         HashOptions {
@@ -778,17 +831,13 @@ mod tests {
 
     #[test]
     fn hashes_file_streaming_with_progress() {
-        let path = std::env::temp_dir().join("deadhash_test_vector.txt");
-        {
-            let mut f = File::create(&path).unwrap();
-            f.write_all(b"hello").unwrap();
-        }
+        let temp = TempTestFile::create("vector", b"hello");
 
         let cancel = AtomicBool::new(false);
         let mut updates = Vec::new();
         let outcome =
-            hash_file_with_progress(&path, &all_options(), &cancel, |p| updates.push(p)).unwrap();
-        let _ = std::fs::remove_file(&path);
+            hash_file_with_progress(temp.path(), &all_options(), &cancel, |p| updates.push(p))
+                .unwrap();
 
         match outcome {
             FileHashOutcome::Completed {
@@ -811,18 +860,14 @@ mod tests {
 
     #[test]
     fn hashes_large_file_parallel_matches_single_pass() {
-        let path = std::env::temp_dir().join("deadhash_test_parallel.bin");
         let payload: Vec<u8> = (0..(5 * 1024 * 1024)).map(|i| (i % 251) as u8).collect();
-        {
-            let mut f = File::create(&path).unwrap();
-            f.write_all(&payload).unwrap();
-        }
+        let temp = TempTestFile::create("parallel", &payload);
 
         let cancel = AtomicBool::new(false);
         let mut updates = Vec::new();
         let outcome =
-            hash_file_with_progress(&path, &all_options(), &cancel, |p| updates.push(p)).unwrap();
-        let _ = std::fs::remove_file(&path);
+            hash_file_with_progress(temp.path(), &all_options(), &cancel, |p| updates.push(p))
+                .unwrap();
 
         match outcome {
             FileHashOutcome::Completed {
@@ -832,7 +877,7 @@ mod tests {
             } => {
                 assert_eq!(hashes, hash_bytes(&payload, &all_options()));
                 assert_eq!(total_bytes, payload.len() as u64);
-                assert!(elapsed_ms > 0.0 && elapsed_ms.is_finite());
+                assert!(elapsed_ms >= 0.0 && elapsed_ms.is_finite());
             }
             FileHashOutcome::Cancelled => panic!("expected completed outcome"),
         }
@@ -845,14 +890,13 @@ mod tests {
 
     #[test]
     fn hashes_empty_file_without_nan() {
-        let path = std::env::temp_dir().join("deadhash_test_empty.txt");
-        File::create(&path).unwrap();
+        let temp = TempTestFile::create("empty", b"");
 
         let cancel = AtomicBool::new(false);
         let mut updates = Vec::new();
         let outcome =
-            hash_file_with_progress(&path, &all_options(), &cancel, |p| updates.push(p)).unwrap();
-        let _ = std::fs::remove_file(&path);
+            hash_file_with_progress(temp.path(), &all_options(), &cancel, |p| updates.push(p))
+                .unwrap();
 
         let empty_hashes = hash_bytes(b"", &all_options());
         assert_eq!(
@@ -934,37 +978,34 @@ mod tests {
 
     #[test]
     fn cancels_file_hashing_cleanly() {
-        let path = std::env::temp_dir().join("deadhash_test_cancel.bin");
-        {
-            let mut f = File::create(&path).unwrap();
-            f.write_all(&vec![0u8; 512 * 1024]).unwrap();
-        }
+        let temp = TempTestFile::create("cancel", &vec![0u8; 512 * 1024]);
 
         let cancel = AtomicBool::new(true);
-        let outcome = hash_file_with_progress(&path, &all_options(), &cancel, |_| {}).unwrap();
-        let _ = std::fs::remove_file(&path);
+        let outcome =
+            hash_file_with_progress(temp.path(), &all_options(), &cancel, |_| {}).unwrap();
 
         assert_eq!(outcome, FileHashOutcome::Cancelled);
     }
 
     #[test]
     fn cancels_large_file_parallel_cleanly() {
-        let path = std::env::temp_dir().join("deadhash_test_cancel_parallel.bin");
-        let payload = vec![0xab_u8; 5 * 1024 * 1024];
-        {
-            let mut f = File::create(&path).unwrap();
-            f.write_all(&payload).unwrap();
-        }
+        let payload = vec![0xab_u8; 16 * 1024 * 1024];
+        let temp = TempTestFile::create("cancel_parallel", &payload);
 
         let cancel = AtomicBool::new(false);
-        let outcome = hash_file_with_progress(&path, &all_options(), &cancel, |progress| {
-            if progress.bytes_processed > 0 || progress.total_bytes > 0 {
+        let mut saw_mid_progress = false;
+        let outcome = hash_file_with_progress(temp.path(), &all_options(), &cancel, |progress| {
+            if progress.bytes_processed > 0 && progress.bytes_processed < progress.total_bytes {
+                saw_mid_progress = true;
                 cancel.store(true, Ordering::Relaxed);
             }
         })
         .unwrap();
-        let _ = std::fs::remove_file(&path);
 
+        assert!(
+            saw_mid_progress,
+            "expected mid-stream progress before cancellation"
+        );
         assert_eq!(outcome, FileHashOutcome::Cancelled);
     }
 

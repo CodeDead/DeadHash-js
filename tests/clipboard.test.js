@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  canReadClipboard,
   copyFromInputOrValue,
+  copySelectionOrValue,
+  copyTextToClipboard,
   mergePastedText,
   readClipboardText,
 } from '../src/utils/clipboard.js';
@@ -29,8 +32,46 @@ test('readClipboardText reads text or throws when clipboard API is unavailable',
   const fakeClipboard = {
     readText: async () => 'pasted',
   };
+  assert.equal(canReadClipboard(fakeClipboard), true);
+  assert.equal(canReadClipboard({}), false);
+  assert.equal(canReadClipboard(null), false);
   assert.equal(await readClipboardText(fakeClipboard), 'pasted');
   await assert.rejects(() => readClipboardText(null), /Clipboard read/);
+});
+
+test('copySelectionOrValue copies selected text within container, otherwise full value', async () => {
+  const writes = [];
+  const fakeClipboard = {
+    writeText: async (text) => {
+      writes.push(text);
+    },
+  };
+  const insideNode = {};
+  const outsideNode = {};
+  const container = {
+    contains: (node) => node === insideNode,
+  };
+
+  assert.equal(
+    await copySelectionOrValue(
+      container,
+      'abcdef1234',
+      { toString: () => 'def', anchorNode: insideNode, focusNode: insideNode },
+      fakeClipboard,
+    ),
+    'def',
+  );
+  assert.equal(
+    await copySelectionOrValue(
+      container,
+      'abcdef1234',
+      { toString: () => 'other', anchorNode: outsideNode, focusNode: outsideNode },
+      fakeClipboard,
+    ),
+    'abcdef1234',
+  );
+  assert.equal(await copyTextToClipboard('full-hash', fakeClipboard), 'full-hash');
+  assert.deepEqual(writes, ['def', 'abcdef1234', 'full-hash']);
 });
 
 test('mergePastedText inserts at selection when focused and replaces when unfocused', () => {

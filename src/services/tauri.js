@@ -12,15 +12,23 @@ const EXPORT_FILTERS = {
   txt: { name: 'Text', extensions: ['txt'] },
 };
 
-export const calculateFileHash = (filePath, options, onProgress) => {
+const getLocalDateStamp = () => {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
+export const calculateFileHash = (filePath, options, onProgress, calcId) => {
   const channel = new Channel();
   channel.onmessage = (progress) => {
     onProgress?.(progress);
   };
-  return invoke('calculate_file_hash', { filePath, options, onProgress: channel });
+  return invoke('calculate_file_hash', { filePath, options, calcId, onProgress: channel });
 };
 
-export const cancelFileHash = () => invoke('cancel_file_hash');
+export const cancelFileHash = (calcId = null) => invoke('cancel_file_hash', { calcId });
 
 export const calculateTextHash = (text, options) =>
   invoke('calculate_text_hash', { text, options });
@@ -39,7 +47,7 @@ export const exportHashes = async (format, hashes) => {
     throw new Error(`Unsupported export format: ${format}`);
   }
 
-  const dateStamp = new Date().toISOString().slice(0, 10);
+  const dateStamp = getLocalDateStamp();
   const filePath = await save({
     defaultPath: `DeadHash-Export-${dateStamp}.${format}`,
     filters: [filter],

@@ -129,3 +129,36 @@ test('sanitizeHttpUrl accepts http/https URLs and rejects unsafe or invalid sche
   assert.equal(res.downloadUrl, 'https://codedead.com/dl');
   assert.equal(res.infoUrl, null);
 });
+
+test('checkForAppUpdates treats entries with no valid URLs as unsupported and forwards abort signal', async () => {
+  const controller = new AbortController();
+  let receivedSignal = null;
+
+  const res = await checkForAppUpdates({
+    getVersion: async () => '2.0.0',
+    getPlatform: () => 'linux',
+    getArch: () => 'x86_64',
+    signal: controller.signal,
+    fetchImpl: async (_url, options) => {
+      receivedSignal = options?.signal ?? null;
+      return {
+        ok: true,
+        json: async () => ({
+          semver: '3.0.0',
+          platforms: [
+            {
+              name: 'linux',
+              arch: 'x64',
+              downloadUrl: 'javascript:alert(1)',
+              infoUrl: '',
+            },
+          ],
+        }),
+      };
+    },
+  });
+
+  assert.ok(receivedSignal);
+  assert.equal(res.updateAvailable, false);
+  assert.equal(res.platformSupported, false);
+});

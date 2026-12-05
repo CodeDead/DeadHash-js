@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import {
   Button,
   Card,
@@ -34,18 +35,40 @@ const FileHashPage = () => {
     cancelFileCalculation,
   } = useHash();
 
+  const selectingRef = useRef(false);
+  const loadingRef = useRef(file.loading);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    loadingRef.current = file.loading;
+  }, [file.loading]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
   const handleSelectFile = async () => {
-    if (file.loading) return;
+    if (file.loading || selectingRef.current) return;
+    selectingRef.current = true;
     try {
       const selected = await selectFileDialog();
-      if (selected) setFilePath(selected);
+      if (selected && mountedRef.current && !loadingRef.current) {
+        setFilePath(selected);
+      }
     } catch (error) {
-      setFileError(String(error));
+      if (mountedRef.current) setFileError(String(error));
+    } finally {
+      selectingRef.current = false;
     }
   };
 
   const progressPercentage = file.progress?.percentage ?? 0;
-  const canClear = Boolean(file.path || file.hashes?.length > 0 || file.compareHash);
+  const canClear = Boolean(
+    file.path || file.hashes?.length > 0 || (file.comparing && file.compareHash),
+  );
 
   return (
     <>
@@ -148,6 +171,7 @@ const FileHashPage = () => {
             hashes={file.hashes}
             compareHash={file.comparing ? file.compareHash : null}
             stats={file.stats}
+            onError={setFileError}
           />
         </Stack>
       </Container>

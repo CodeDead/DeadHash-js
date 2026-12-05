@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Box, Center, Overlay, Paper, Stack, Text } from '@mantine/core';
-import { IconFileUpload } from '@tabler/icons-react';
+import IconFileUpload from '@tabler/icons-react/icons/IconFileUpload';
 import { subscribeDragDrop } from '../services/tauri';
 import { useSettings } from '../state/settingsContext';
 

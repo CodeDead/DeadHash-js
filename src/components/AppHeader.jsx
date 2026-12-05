@@ -1,5 +1,6 @@
 import {
   ActionIcon,
+  Box,
   Burger,
   Group,
   Menu,
@@ -8,7 +9,10 @@ import {
   useComputedColorScheme,
   useMantineColorScheme,
 } from '@mantine/core';
-import { IconCheck, IconLanguage, IconMoon, IconSun } from '@tabler/icons-react';
+import IconCheck from '@tabler/icons-react/icons/IconCheck';
+import IconLanguage from '@tabler/icons-react/icons/IconLanguage';
+import IconMoon from '@tabler/icons-react/icons/IconMoon';
+import IconSun from '@tabler/icons-react/icons/IconSun';
 import { LANGUAGES } from '../i18n';
 import { useSettings } from '../state/settingsContext';
 
@@ -51,13 +55,15 @@ export const AppHeader = ({ navOpened, onToggleNav }) => {
 
           {showHeaderLanguageButton ? (
             <Menu shadow="md" width={160} position="bottom-end">
-              <Menu.Target>
-                <Tooltip label={t.language} withArrow>
-                  <ActionIcon variant="default" size="lg" aria-label={t.language}>
-                    <IconLanguage size={18} />
-                  </ActionIcon>
-                </Tooltip>
-              </Menu.Target>
+              <Tooltip label={t.language} withArrow>
+                <Box component="span" style={{ display: 'inline-flex' }}>
+                  <Menu.Target>
+                    <ActionIcon variant="default" size="lg" aria-label={t.language}>
+                      <IconLanguage size={18} />
+                    </ActionIcon>
+                  </Menu.Target>
+                </Box>
+              </Tooltip>
               <Menu.Dropdown>
                 {LANGUAGES.map((lang) => (
                   <Menu.Item

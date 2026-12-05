@@ -1,17 +1,53 @@
+import { memo, useEffect, useRef, useState } from 'react';
 import { ActionIcon, Badge, Card, Group, Text, ThemeIcon, Tooltip } from '@mantine/core';
-import { useClipboard } from '@mantine/hooks';
-import { IconCheck, IconCopy } from '@tabler/icons-react';
+import IconCheck from '@tabler/icons-react/icons/IconCheck';
+import IconCopy from '@tabler/icons-react/icons/IconCopy';
 import { useSettings } from '../state/settingsContext';
+import { copySelectionOrValue, copyTextToClipboard } from '../utils/clipboard';
 import { formatHash } from '../utils/format';
 import { ContextMenuArea } from './ContextMenuArea';
 
-export const HashResultCard = ({ hashType, hash, compareHash }) => {
+export const HashResultCard = memo(({ hashType, hash, isMatch, onError }) => {
   const { t, uppercaseHashes } = useSettings();
-  const clipboard = useClipboard({ timeout: 1500 });
+  const [copied, setCopied] = useState(false);
+  const hashTextRef = useRef(null);
+  const timerRef = useRef(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, []);
 
   const displayHash = formatHash(hash, uppercaseHashes);
-  const trimmedCompare = compareHash?.trim();
-  const isMatch = Boolean(trimmedCompare) && trimmedCompare.toLowerCase() === hash.toLowerCase();
+
+  const markCopied = () => {
+    if (!mountedRef.current) return;
+    setCopied(true);
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => {
+      if (mountedRef.current) setCopied(false);
+    }, 1500);
+  };
+
+  const handleCopyFull = () => {
+    copyTextToClipboard(displayHash)
+      .then(markCopied)
+      .catch((error) => {
+        if (mountedRef.current) onError?.(String(error));
+      });
+  };
+
+  const handleCopyContext = () => {
+    copySelectionOrValue(hashTextRef.current, displayHash)
+      .then(markCopied)
+      .catch((error) => {
+        if (mountedRef.current) onError?.(String(error));
+      });
+  };
 
   return (
     <Card withBorder>
@@ -23,22 +59,23 @@ export const HashResultCard = ({ hashType, hash, compareHash }) => {
               <IconCheck size={14} />
             </ThemeIcon>
           ) : null}
-          <Tooltip label={clipboard.copied ? t.copied : t.copy} withArrow>
+          <Tooltip label={copied ? t.copied : t.copy} withArrow>
             <ActionIcon
               variant="subtle"
               size="sm"
-              color={clipboard.copied ? 'green' : undefined}
+              color={copied ? 'green' : undefined}
               aria-label={t.copy}
-              onClick={() => clipboard.copy(displayHash)}
+              onClick={handleCopyFull}
             >
-              {clipboard.copied ? <IconCheck size={16} /> : <IconCopy size={16} />}
+              {copied ? <IconCheck size={16} /> : <IconCopy size={16} />}
             </ActionIcon>
           </Tooltip>
         </Group>
       </Group>
 
-      <ContextMenuArea onCopy={() => clipboard.copy(displayHash)}>
+      <ContextMenuArea onCopy={handleCopyContext}>
         <Text
+          ref={hashTextRef}
           size="sm"
           ff="monospace"
           c={isMatch ? 'green' : undefined}
@@ -49,4 +86,6 @@ export const HashResultCard = ({ hashType, hash, compareHash }) => {
       </ContextMenuArea>
     </Card>
   );
-};
+});
+
+HashResultCard.displayName = 'HashResultCard';
