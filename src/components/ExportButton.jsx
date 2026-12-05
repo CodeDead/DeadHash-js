@@ -10,6 +10,7 @@ import {
 } from '@tabler/icons-react';
 import { exportHashes } from '../services/tauri';
 import { useSettings } from '../state/settingsContext';
+import { formatHashesCase } from '../utils/format';
 
 const EXPORT_FORMATS = [
   { id: 'csv', label: 'CSV', icon: IconFileSpreadsheet },
@@ -19,13 +20,13 @@ const EXPORT_FORMATS = [
 ];
 
 export const ExportButton = ({ hashes, onError }) => {
-  const { t } = useSettings();
+  const { t, uppercaseHashes } = useSettings();
   const [format, setFormat] = useState('csv');
 
   const handleExport = async (targetFormat = format) => {
     if (!hashes?.length) return;
     try {
-      await exportHashes(targetFormat, hashes);
+      await exportHashes(targetFormat, formatHashesCase(hashes, uppercaseHashes));
     } catch (error) {
       onError?.(String(error));
     }

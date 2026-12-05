@@ -40,6 +40,7 @@ const SettingsPage = () => {
     showHeaderThemeButton,
     showHeaderLanguageButton,
     showPageHeaders,
+    uppercaseHashes,
     t,
     setLocale,
     setAutoUpdate,
@@ -47,6 +48,7 @@ const SettingsPage = () => {
     setShowHeaderThemeButton,
     setShowHeaderLanguageButton,
     setShowPageHeaders,
+    setUppercaseHashes,
     resetSettings,
   } = useSettings();
   const { algorithms, setAlgorithmEnabled, resetAlgorithms } = useHash();
@@ -102,6 +104,11 @@ const SettingsPage = () => {
                   checked={showPageHeaders}
                   onChange={(e) => setShowPageHeaders(e.currentTarget.checked)}
                   label={t.showPageHeaders}
+                />
+                <Checkbox
+                  checked={uppercaseHashes}
+                  onChange={(e) => setUppercaseHashes(e.currentTarget.checked)}
+                  label={t.uppercaseHashes}
                 />
                 <Select
                   mt="xs"

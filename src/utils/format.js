@@ -40,3 +40,21 @@ export const formatThroughput = (totalBytes, elapsedMs) => {
   const bytesPerSecond = totalBytes / (elapsedMs / 1000);
   return `${formatBytes(bytesPerSecond)}/s`;
 };
+
+export const formatHash = (hash, uppercase = false) => {
+  if (typeof hash !== 'string') return '';
+  return uppercase ? hash.toUpperCase() : hash.toLowerCase();
+};
+
+export const formatHashesCase = (hashes, uppercase = false) => {
+  if (!Array.isArray(hashes)) return [];
+  return hashes.map((item) => ({
+    ...item,
+    hash: formatHash(item.hash, uppercase),
+  }));
+};
+
+export const formatHashesForClipboard = (hashes, uppercase = false) =>
+  formatHashesCase(hashes, uppercase)
+    .map((item) => `${item.type}: ${item.hash}`)
+    .join('\n');

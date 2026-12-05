@@ -2,12 +2,14 @@ import { ActionIcon, Badge, Card, Group, Text, ThemeIcon, Tooltip } from '@manti
 import { useClipboard } from '@mantine/hooks';
 import { IconCheck, IconCopy } from '@tabler/icons-react';
 import { useSettings } from '../state/settingsContext';
+import { formatHash } from '../utils/format';
 import { ContextMenuArea } from './ContextMenuArea';
 
 export const HashResultCard = ({ hashType, hash, compareHash }) => {
-  const { t } = useSettings();
+  const { t, uppercaseHashes } = useSettings();
   const clipboard = useClipboard({ timeout: 1500 });
 
+  const displayHash = formatHash(hash, uppercaseHashes);
   const trimmedCompare = compareHash?.trim();
   const isMatch = Boolean(trimmedCompare) && trimmedCompare.toLowerCase() === hash.toLowerCase();
 
@@ -27,7 +29,7 @@ export const HashResultCard = ({ hashType, hash, compareHash }) => {
               size="sm"
               color={clipboard.copied ? 'green' : undefined}
               aria-label={t.copy}
-              onClick={() => clipboard.copy(hash)}
+              onClick={() => clipboard.copy(displayHash)}
             >
               {clipboard.copied ? <IconCheck size={16} /> : <IconCopy size={16} />}
             </ActionIcon>
@@ -35,14 +37,14 @@ export const HashResultCard = ({ hashType, hash, compareHash }) => {
         </Group>
       </Group>
 
-      <ContextMenuArea onCopy={() => clipboard.copy(hash)}>
+      <ContextMenuArea onCopy={() => clipboard.copy(displayHash)}>
         <Text
           size="sm"
           ff="monospace"
           c={isMatch ? 'green' : undefined}
           style={{ overflowWrap: 'anywhere' }}
         >
-          {hash}
+          {displayHash}
         </Text>
       </ContextMenuArea>
     </Card>
