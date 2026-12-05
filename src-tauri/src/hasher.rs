@@ -119,10 +119,15 @@ pub struct HashProgress {
     pub percentage: f64,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(tag = "status", rename_all = "camelCase")]
 pub enum FileHashOutcome {
-    Completed { hashes: Vec<HashResult> },
+    #[serde(rename_all = "camelCase")]
+    Completed {
+        hashes: Vec<HashResult>,
+        total_bytes: u64,
+        elapsed_ms: f64,
+    },
     Cancelled,
 }
 
@@ -329,13 +334,15 @@ pub fn hash_bytes(data: &[u8], options: &HashOptions) -> Vec<HashResult> {
     hashers.into_iter().map(SingleHasher::finalize).collect()
 }
 
+type FileHashBatch = Option<(Vec<HashResult>, u64)>;
+
 fn hash_file_sequential<F>(
     file: &mut File,
     mut hashers: Vec<SingleHasher>,
     total_bytes: u64,
     cancel_flag: &AtomicBool,
     on_progress: &mut F,
-) -> Result<FileHashOutcome, String>
+) -> Result<FileHashBatch, String>
 where
     F: FnMut(HashProgress),
 {
@@ -345,7 +352,7 @@ where
 
     loop {
         if cancel_flag.load(Ordering::Relaxed) {
-            return Ok(FileHashOutcome::Cancelled);
+            return Ok(None);
         }
 
         let bytes_read =
@@ -378,9 +385,10 @@ where
         percentage: 100.0,
     });
 
-    Ok(FileHashOutcome::Completed {
-        hashes: hashers.into_iter().map(SingleHasher::finalize).collect(),
-    })
+    Ok(Some((
+        hashers.into_iter().map(SingleHasher::finalize).collect(),
+        final_total,
+    )))
 }
 
 fn hash_file_parallel<F>(
@@ -389,7 +397,7 @@ fn hash_file_parallel<F>(
     total_bytes: u64,
     cancel_flag: &AtomicBool,
     on_progress: &mut F,
-) -> Result<FileHashOutcome, String>
+) -> Result<FileHashBatch, String>
 where
     F: FnMut(HashProgress),
 {
@@ -477,7 +485,7 @@ where
         }
 
         if cancelled || cancel_flag.load(Ordering::Relaxed) {
-            return Ok(FileHashOutcome::Cancelled);
+            return Ok(None);
         }
 
         let final_total = total_bytes.max(bytes_processed);
@@ -487,7 +495,7 @@ where
             percentage: 100.0,
         });
 
-        Ok(FileHashOutcome::Completed { hashes })
+        Ok(Some((hashes, final_total)))
     })
 }
 
@@ -508,8 +516,14 @@ where
 
     let hashers = build_hashers(options);
     if hashers.is_empty() {
-        return Ok(FileHashOutcome::Completed { hashes: Vec::new() });
+        return Ok(FileHashOutcome::Completed {
+            hashes: Vec::new(),
+            total_bytes,
+            elapsed_ms: 0.0,
+        });
     }
+
+    let started_at = Instant::now();
 
     on_progress(HashProgress {
         bytes_processed: 0,
@@ -517,14 +531,14 @@ where
         percentage: compute_percentage(0, total_bytes),
     });
 
-    if total_bytes >= PARALLEL_THRESHOLD && hashers.len() > 1 {
+    let batch = if total_bytes >= PARALLEL_THRESHOLD && hashers.len() > 1 {
         hash_file_parallel(
             &mut file,
             hashers,
             total_bytes,
             cancel_flag,
             &mut on_progress,
-        )
+        )?
     } else {
         hash_file_sequential(
             &mut file,
@@ -532,7 +546,16 @@ where
             total_bytes,
             cancel_flag,
             &mut on_progress,
-        )
+        )?
+    };
+
+    match batch {
+        Some((hashes, final_total)) => Ok(FileHashOutcome::Completed {
+            hashes,
+            total_bytes: final_total,
+            elapsed_ms: started_at.elapsed().as_secs_f64() * 1000.0,
+        }),
+        None => Ok(FileHashOutcome::Cancelled),
     }
 }
 
@@ -691,12 +714,18 @@ mod tests {
             hash_file_with_progress(&path, &all_options(), &cancel, |p| updates.push(p)).unwrap();
         let _ = std::fs::remove_file(&path);
 
-        assert_eq!(
-            outcome,
+        match outcome {
             FileHashOutcome::Completed {
-                hashes: hash_bytes(b"hello", &all_options()),
+                hashes,
+                total_bytes,
+                elapsed_ms,
+            } => {
+                assert_eq!(hashes, hash_bytes(b"hello", &all_options()));
+                assert_eq!(total_bytes, 5);
+                assert!(elapsed_ms >= 0.0 && elapsed_ms.is_finite());
             }
-        );
+            FileHashOutcome::Cancelled => panic!("expected completed outcome"),
+        }
         assert!(updates.len() >= 2);
         assert_eq!(updates.first().unwrap().bytes_processed, 0);
         assert_eq!(updates.last().unwrap().bytes_processed, 5);
@@ -719,12 +748,18 @@ mod tests {
             hash_file_with_progress(&path, &all_options(), &cancel, |p| updates.push(p)).unwrap();
         let _ = std::fs::remove_file(&path);
 
-        assert_eq!(
-            outcome,
+        match outcome {
             FileHashOutcome::Completed {
-                hashes: hash_bytes(&payload, &all_options()),
+                hashes,
+                total_bytes,
+                elapsed_ms,
+            } => {
+                assert_eq!(hashes, hash_bytes(&payload, &all_options()));
+                assert_eq!(total_bytes, payload.len() as u64);
+                assert!(elapsed_ms > 0.0 && elapsed_ms.is_finite());
             }
-        );
+            FileHashOutcome::Cancelled => panic!("expected completed outcome"),
+        }
         assert_eq!(
             updates.last().unwrap().bytes_processed,
             payload.len() as u64
@@ -790,16 +825,35 @@ mod tests {
                 .map(|r| r.hash.as_str()),
             Some("2d06800538d394c2")
         );
-        assert_eq!(
-            outcome,
+        match outcome {
             FileHashOutcome::Completed {
-                hashes: empty_hashes,
+                hashes,
+                total_bytes,
+                elapsed_ms,
+            } => {
+                assert_eq!(hashes, empty_hashes);
+                assert_eq!(total_bytes, 0);
+                assert!(elapsed_ms >= 0.0 && elapsed_ms.is_finite());
             }
-        );
+            FileHashOutcome::Cancelled => panic!("expected completed outcome"),
+        }
         for update in &updates {
             assert!(!update.percentage.is_nan());
             assert!((update.percentage - 100.0).abs() < f64::EPSILON);
         }
+    }
+
+    #[test]
+    fn serializes_completed_outcome_with_camel_case_stats() {
+        let outcome = FileHashOutcome::Completed {
+            hashes: Vec::new(),
+            total_bytes: 1024,
+            elapsed_ms: 12.5,
+        };
+        let value = serde_json::to_value(&outcome).unwrap();
+        assert_eq!(value["status"], "completed");
+        assert_eq!(value["totalBytes"], 1024);
+        assert_eq!(value["elapsedMs"], 12.5);
     }
 
     #[test]

@@ -126,6 +126,7 @@ const FileHashPage = () => {
           <HashResultList
             hashes={file.hashes}
             compareHash={file.comparing ? file.compareHash : null}
+            stats={file.stats}
           />
         </Stack>
       </Container>

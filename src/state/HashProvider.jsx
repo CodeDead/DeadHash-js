@@ -12,6 +12,7 @@ const loadInitialAlgorithms = () =>
 const INITIAL_FILE_STATE = {
   path: null,
   hashes: null,
+  stats: null,
   comparing: false,
   compareHash: '',
   loading: false,
@@ -46,7 +47,14 @@ export const HashProvider = ({ children }) => {
   }, []);
 
   const setFilePath = useCallback((path) => {
-    setFileState((prev) => ({ ...prev, path, hashes: null, progress: null, error: null }));
+    setFileState((prev) => ({
+      ...prev,
+      path,
+      hashes: null,
+      stats: null,
+      progress: null,
+      error: null,
+    }));
   }, []);
 
   const setFileComparing = useCallback((comparing) => {
@@ -71,6 +79,7 @@ export const HashProvider = ({ children }) => {
     setFileState((prev) => ({
       ...prev,
       hashes: null,
+      stats: null,
       error: null,
       loading: true,
       progress: { bytesProcessed: 0, totalBytes: 0, percentage: 0 },
@@ -82,20 +91,26 @@ export const HashProvider = ({ children }) => {
       });
 
       if (outcome?.status === 'cancelled') {
-        setFileState((prev) => ({ ...prev, loading: false, progress: null }));
+        setFileState((prev) => ({ ...prev, stats: null, loading: false, progress: null }));
         return;
       }
 
       const hashes = outcome?.hashes?.length > 0 ? outcome.hashes : null;
+      const stats =
+        hashes && typeof outcome?.totalBytes === 'number' && typeof outcome?.elapsedMs === 'number'
+          ? { totalBytes: outcome.totalBytes, elapsedMs: outcome.elapsedMs }
+          : null;
       setFileState((prev) => ({
         ...prev,
         hashes,
+        stats,
         loading: false,
         progress: null,
       }));
     } catch (error) {
       setFileState((prev) => ({
         ...prev,
+        stats: null,
         error: String(error),
         loading: false,
         progress: null,
