@@ -12,3 +12,31 @@ export const formatBytes = (bytes) => {
 
   return `${formatted} ${BYTE_UNITS[unitIndex]}`;
 };
+
+export const formatDuration = (elapsedMs) => {
+  if (!Number.isFinite(elapsedMs) || elapsedMs < 0) return '0 ms';
+  if (elapsedMs < 1) return '< 1 ms';
+  if (elapsedMs < 1000) return `${Math.round(elapsedMs)} ms`;
+  if (elapsedMs < 60_000) {
+    const seconds = elapsedMs / 1000;
+    return `${seconds.toFixed(seconds >= 10 ? 1 : 2)} s`;
+  }
+  const totalSeconds = Math.round(elapsedMs / 1000);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes}m ${seconds}s`;
+};
+
+export const formatThroughput = (totalBytes, elapsedMs) => {
+  if (
+    !Number.isFinite(totalBytes) ||
+    totalBytes <= 0 ||
+    !Number.isFinite(elapsedMs) ||
+    elapsedMs <= 0
+  ) {
+    return null;
+  }
+
+  const bytesPerSecond = totalBytes / (elapsedMs / 1000);
+  return `${formatBytes(bytesPerSecond)}/s`;
+};
