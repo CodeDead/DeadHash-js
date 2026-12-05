@@ -1,4 +1,4 @@
-![DeadHash](https://i.imgur.com/4g0Jhrr.png)
+![DeadHash](docs/screenshots/text.png)
 
 # DeadHash
 
