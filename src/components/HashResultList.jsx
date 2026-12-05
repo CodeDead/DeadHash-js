@@ -1,14 +1,41 @@
-import { Alert, Badge, Box, Group, Stack, Text, Title } from '@mantine/core';
-import { IconBolt, IconCheck, IconClock, IconFile, IconX } from '@tabler/icons-react';
+import {
+  ActionIcon,
+  Alert,
+  Badge,
+  Box,
+  Button,
+  Group,
+  Stack,
+  Text,
+  Title,
+  Tooltip,
+} from '@mantine/core';
+import { useClipboard } from '@mantine/hooks';
+import {
+  IconBolt,
+  IconCheck,
+  IconClock,
+  IconCopy,
+  IconFile,
+  IconLetterCaseLower,
+  IconLetterCaseUpper,
+  IconX,
+} from '@tabler/icons-react';
 import { useHash } from '../state/hashContext';
 import { useSettings } from '../state/settingsContext';
 import { evaluateComparison } from '../utils/compare';
-import { formatBytes, formatDuration, formatThroughput } from '../utils/format';
+import {
+  formatBytes,
+  formatDuration,
+  formatHashesForClipboard,
+  formatThroughput,
+} from '../utils/format';
 import { HashResultCard } from './HashResultCard';
 
 export const HashResultList = ({ hashes, compareHash, stats }) => {
-  const { t } = useSettings();
+  const { t, uppercaseHashes, setUppercaseHashes } = useSettings();
   const { algorithms } = useHash();
+  const clipboard = useClipboard({ timeout: 1500 });
 
   if (!hashes?.length) return null;
 
@@ -30,22 +57,52 @@ export const HashResultList = ({ hashes, compareHash, stats }) => {
   return (
     <Box mt="xs">
       <Group justify="space-between" align="center" gap="xs" mb="sm">
-        <Title order={4}>{t.output}</Title>
-        {stats ? (
-          <Group gap="xs">
-            <Badge variant="light" color="gray" tt="none" leftSection={<IconFile size={13} />}>
-              {formatBytes(stats.totalBytes)}
-            </Badge>
-            <Badge variant="light" color="gray" tt="none" leftSection={<IconClock size={13} />}>
-              {formatDuration(stats.elapsedMs)}
-            </Badge>
-            {throughput ? (
-              <Badge variant="light" color="gray" tt="none" leftSection={<IconBolt size={13} />}>
-                {throughput}
+        <Group align="center" gap="xs">
+          <Title order={4}>{t.output}</Title>
+          {stats ? (
+            <Group gap="xs">
+              <Badge variant="light" color="gray" tt="none" leftSection={<IconFile size={13} />}>
+                {formatBytes(stats.totalBytes)}
               </Badge>
-            ) : null}
-          </Group>
-        ) : null}
+              <Badge variant="light" color="gray" tt="none" leftSection={<IconClock size={13} />}>
+                {formatDuration(stats.elapsedMs)}
+              </Badge>
+              {throughput ? (
+                <Badge variant="light" color="gray" tt="none" leftSection={<IconBolt size={13} />}>
+                  {throughput}
+                </Badge>
+              ) : null}
+            </Group>
+          ) : null}
+        </Group>
+
+        <Group gap="xs">
+          <Tooltip label={t.uppercaseHashes} withArrow>
+            <ActionIcon
+              variant={uppercaseHashes ? 'light' : 'default'}
+              size={30}
+              aria-label={t.uppercaseHashes}
+              aria-pressed={uppercaseHashes}
+              onClick={() => setUppercaseHashes(!uppercaseHashes)}
+            >
+              {uppercaseHashes ? (
+                <IconLetterCaseUpper size={16} />
+              ) : (
+                <IconLetterCaseLower size={16} />
+              )}
+            </ActionIcon>
+          </Tooltip>
+
+          <Button
+            variant={clipboard.copied ? 'light' : 'default'}
+            size="xs"
+            color={clipboard.copied ? 'green' : undefined}
+            leftSection={clipboard.copied ? <IconCheck size={14} /> : <IconCopy size={14} />}
+            onClick={() => clipboard.copy(formatHashesForClipboard(hashes, uppercaseHashes))}
+          >
+            {clipboard.copied ? t.copied : t.copyAll}
+          </Button>
+        </Group>
       </Group>
 
       {comparison ? (

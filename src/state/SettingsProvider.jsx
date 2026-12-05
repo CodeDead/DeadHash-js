@@ -10,6 +10,7 @@ const DEFAULTS = {
   showHeaderThemeButton: true,
   showHeaderLanguageButton: true,
   showPageHeaders: true,
+  uppercaseHashes: false,
 };
 
 const loadInitialLocale = () => {
@@ -32,6 +33,7 @@ const loadInitialSettings = () => ({
     DEFAULTS.showHeaderLanguageButton,
   ),
   showPageHeaders: readStoredBoolean('showPageHeaders', DEFAULTS.showPageHeaders),
+  uppercaseHashes: readStoredBoolean('uppercaseHashes', DEFAULTS.uppercaseHashes),
 });
 
 export const SettingsProvider = ({ children }) => {
@@ -64,6 +66,7 @@ export const SettingsProvider = ({ children }) => {
       setShowHeaderThemeButton: (enabled) => updateSetting('showHeaderThemeButton', enabled),
       setShowHeaderLanguageButton: (enabled) => updateSetting('showHeaderLanguageButton', enabled),
       setShowPageHeaders: (enabled) => updateSetting('showPageHeaders', enabled),
+      setUppercaseHashes: (enabled) => updateSetting('uppercaseHashes', enabled),
       resetSettings,
     }),
     [settings, t, updateChecked, updateSetting, resetSettings],
