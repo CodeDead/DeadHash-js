@@ -56,4 +56,6 @@ export default {
   confirmResetSettings: 'Tüm ayarları sıfırlamak istediğinizden emin misiniz?',
   toggleNavigation: 'Gezinmeyi aç veya kapat',
   dropFilePrompt: 'Özet değerlerini hesaplamak için dosyayı bırakın',
+  virusTotal: 'VirusTotal',
+  openInVirusTotal: "VirusTotal'de aç",
 };

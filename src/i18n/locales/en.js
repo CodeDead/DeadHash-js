@@ -56,4 +56,6 @@ export default {
   confirmResetSettings: 'Are you sure you want to reset all settings?',
   toggleNavigation: 'Toggle navigation',
   dropFilePrompt: 'Drop file to calculate hashes',
+  virusTotal: 'VirusTotal',
+  openInVirusTotal: 'Open in VirusTotal',
 };

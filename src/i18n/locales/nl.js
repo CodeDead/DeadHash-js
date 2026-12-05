@@ -56,4 +56,6 @@ export default {
   confirmResetSettings: 'Weet je zeker dat je alle instellingen wilt herstellen?',
   toggleNavigation: 'Navigatie in- of uitschakelen',
   dropFilePrompt: 'Sleep een bestand hierheen om hashes te berekenen',
+  virusTotal: 'VirusTotal',
+  openInVirusTotal: 'Openen in VirusTotal',
 };
