@@ -3,17 +3,43 @@ const BYTE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB'];
 export const formatBytes = (bytes) => {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
 
-  const unitIndex = Math.max(
+  let unitIndex = Math.max(
     0,
     Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), BYTE_UNITS.length - 1),
   );
-  const value = bytes / 1024 ** unitIndex;
-  const formatted =
-    unitIndex === 0
-      ? value < 1
-        ? value.toFixed(2)
-        : Math.round(value).toString()
-      : value.toFixed(value >= 100 ? 0 : value >= 10 ? 1 : 2);
+  let value = bytes / 1024 ** unitIndex;
+
+  if (unitIndex === 0) {
+    if (value < 1) {
+      const subByte = value.toFixed(2);
+      if (Number(subByte) < 1) return `${subByte} B`;
+      return '1 B';
+    }
+    const rounded = Math.round(value);
+    if (rounded < 1024) return `${rounded} B`;
+    unitIndex = 1;
+    value = rounded / 1024;
+  }
+
+  let decimals = value >= 100 ? 0 : value >= 10 ? 1 : 2;
+  let formatted = value.toFixed(decimals);
+  let numeric = Number(formatted);
+
+  if (decimals === 2 && numeric >= 10) {
+    decimals = 1;
+    formatted = value.toFixed(decimals);
+    numeric = Number(formatted);
+  }
+  if (decimals === 1 && numeric >= 100) {
+    decimals = 0;
+    formatted = value.toFixed(decimals);
+    numeric = Number(formatted);
+  }
+  if (numeric >= 1024 && unitIndex < BYTE_UNITS.length - 1) {
+    unitIndex += 1;
+    value = bytes / 1024 ** unitIndex;
+    formatted = value.toFixed(2);
+  }
 
   return `${formatted} ${BYTE_UNITS[unitIndex]}`;
 };

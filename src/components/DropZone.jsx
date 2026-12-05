@@ -3,10 +3,10 @@ import { useNavigate } from 'react-router';
 import { Box, Center, Overlay, Paper, Stack, Text } from '@mantine/core';
 import IconFileUpload from '@tabler/icons-react/icons/IconFileUpload';
 import { subscribeDragDrop } from '../services/tauri';
-import { useSettings } from '../state/settingsContext';
+import { useLocale } from '../state/settingsContext';
 
 export const DropZone = ({ children, onDrop, enabled, reRoute }) => {
-  const { t } = useSettings();
+  const { t } = useLocale();
   const navigate = useNavigate();
   const [dragging, setDragging] = useState(false);
   const onDropRef = useRef(onDrop);

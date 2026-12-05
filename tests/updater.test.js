@@ -162,3 +162,26 @@ test('checkForAppUpdates treats entries with no valid URLs as unsupported and fo
   assert.equal(res.updateAvailable, false);
   assert.equal(res.platformSupported, false);
 });
+
+test('findMatchingPlatform skips entries with invalid URLs in favor of valid portable or universal fallbacks', () => {
+  const platforms = [
+    { name: 'windows', arch: 'x64', portable: false, downloadUrl: '', infoUrl: 'javascript:bad()' },
+    {
+      name: 'windows',
+      arch: 'x64',
+      portable: true,
+      downloadUrl: 'https://example.com/win-portable',
+    },
+    { name: 'macos', arch: 'aarch64', portable: false, downloadUrl: '' },
+    { name: 'macos', arch: 'universal', portable: false, downloadUrl: 'https://example.com/mac' },
+  ];
+
+  assert.equal(
+    findMatchingPlatform(platforms, 'windows', 'x86_64')?.downloadUrl,
+    'https://example.com/win-portable',
+  );
+  assert.equal(
+    findMatchingPlatform(platforms, 'macos', 'arm64')?.downloadUrl,
+    'https://example.com/mac',
+  );
+});

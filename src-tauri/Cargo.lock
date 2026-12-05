@@ -735,6 +735,7 @@ dependencies = [
  "crc",
  "crc32fast",
  "digest",
+ "libc",
  "md-5",
  "md4",
  "ripemd",

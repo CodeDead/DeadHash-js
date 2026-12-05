@@ -1,8 +1,8 @@
 import { Button, Group, Modal, Text } from '@mantine/core';
-import { useSettings } from '../state/settingsContext';
+import { useLocale } from '../state/settingsContext';
 
 export const AlertModal = ({ opened, title, message, onClose }) => {
-  const { t } = useSettings();
+  const { t } = useLocale();
 
   return (
     <Modal opened={opened} onClose={onClose} title={title} centered>

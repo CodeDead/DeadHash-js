@@ -1,16 +1,16 @@
-use std::fs::File;
+use std::fs::{File, OpenOptions};
 use std::hash::Hasher as _;
 use std::io::{self, Read};
 use std::path::Path;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use blake2::{Blake2b512, Blake2s256};
 use blake3::Hasher as Blake3Hasher;
-use crc::{CRC_8_SMBUS, CRC_16_ARC, CRC_24_OPENPGP, Crc};
+use crc::{CRC_8_SMBUS, CRC_16_ARC, CRC_24_OPENPGP, Crc, Table};
 use crc32fast::Hasher as Crc32Hasher;
 use digest::Digest;
 use md4::Md4;
@@ -22,12 +22,15 @@ use sha2::{Sha224, Sha256, Sha384, Sha512};
 use sha3::{Sha3_256, Sha3_512};
 use twox_hash::XxHash3_64;
 
-const CRC8: Crc<u8> = Crc::<u8>::new(&CRC_8_SMBUS);
-const CRC16: Crc<u16> = Crc::<u16>::new(&CRC_16_ARC);
-const CRC24: Crc<u32> = Crc::<u32>::new(&CRC_24_OPENPGP);
+const CRC8: Crc<u8, Table<16>> = Crc::<u8, Table<16>>::new(&CRC_8_SMBUS);
+const CRC16: Crc<u16, Table<16>> = Crc::<u16, Table<16>>::new(&CRC_16_ARC);
+const CRC24: Crc<u32, Table<16>> = Crc::<u32, Table<16>>::new(&CRC_24_OPENPGP);
 
 const CHUNK_SIZE: usize = 2 * 1024 * 1024;
+const SUB_CHUNK_SIZE: usize = 64 * 1024;
 const PARALLEL_THRESHOLD: u64 = 4 * 1024 * 1024;
+const SINGLE_PIPELINE_THRESHOLD: u64 = 8 * 1024 * 1024;
+const FAST_PARALLEL_THRESHOLD: u64 = 16 * 1024 * 1024;
 const CHANNEL_DEPTH: usize = 2;
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(50);
 
@@ -146,9 +149,9 @@ enum SingleHasher {
     Blake2s256(Box<Blake2s256>),
     Blake3(Box<Blake3Hasher>),
     Crc1(u8),
-    Crc8(crc::Digest<'static, u8>),
-    Crc16(crc::Digest<'static, u16>),
-    Crc24(crc::Digest<'static, u32>),
+    Crc8(crc::Digest<'static, u8, Table<16>>),
+    Crc16(crc::Digest<'static, u16, Table<16>>),
+    Crc24(crc::Digest<'static, u32, Table<16>>),
     Crc32(Crc32Hasher),
     Xxh3_64(Box<XxHash3_64>),
 }
@@ -159,9 +162,7 @@ impl SingleHasher {
             Self::Sha3_512(_) => 6,
             Self::Ripemd160(_) => 5,
             Self::Sha3_256(_) => 4,
-            Self::Sha224(_) | Self::Sha256(_) | Self::Crc8(_) | Self::Crc16(_) | Self::Crc24(_) => {
-                3
-            }
+            Self::Sha224(_) | Self::Sha256(_) => 3,
             Self::Sha384(_)
             | Self::Sha512(_)
             | Self::Sha1(_)
@@ -171,6 +172,9 @@ impl SingleHasher {
             | Self::Blake2b512(_)
             | Self::Blake3(_)
             | Self::Crc1(_)
+            | Self::Crc8(_)
+            | Self::Crc16(_)
+            | Self::Crc24(_)
             | Self::Crc32(_)
             | Self::Xxh3_64(_) => 1,
         }
@@ -348,12 +352,157 @@ fn build_hashers(options: &HashOptions) -> Vec<SingleHasher> {
     hashers
 }
 
-pub fn hash_bytes(data: &[u8], options: &HashOptions) -> Vec<HashResult> {
-    let mut hashers = build_hashers(options);
-    for hasher in &mut hashers {
-        hasher.update(data);
+fn update_hashers_chunked(
+    hashers: &mut [SingleHasher],
+    data: &[u8],
+    cancel_flag: &AtomicBool,
+    aborted_flag: Option<&AtomicBool>,
+) -> bool {
+    for sub in data.chunks(SUB_CHUNK_SIZE) {
+        if cancel_flag.load(Ordering::Relaxed)
+            || aborted_flag.is_some_and(|flag| flag.load(Ordering::Relaxed))
+        {
+            return false;
+        }
+        for hasher in hashers.iter_mut() {
+            hasher.update(sub);
+        }
     }
-    hashers.into_iter().map(SingleHasher::finalize).collect()
+    true
+}
+
+fn partition_hashers(
+    hashers: Vec<SingleHasher>,
+    worker_count: usize,
+) -> Vec<Vec<(usize, SingleHasher)>> {
+    let mut indexed: Vec<(usize, SingleHasher)> = hashers.into_iter().enumerate().collect();
+    indexed.sort_by(|(idx_a, a), (idx_b, b)| {
+        b.relative_cost()
+            .cmp(&a.relative_cost())
+            .then_with(|| idx_a.cmp(idx_b))
+    });
+
+    let mut buckets: Vec<Vec<(usize, SingleHasher)>> =
+        (0..worker_count).map(|_| Vec::new()).collect();
+    let mut bucket_loads = vec![0u32; worker_count];
+    for (index, hasher) in indexed {
+        let target = bucket_loads
+            .iter()
+            .enumerate()
+            .min_by_key(|&(_, load)| load)
+            .map(|(idx, _)| idx)
+            .unwrap_or(0);
+        bucket_loads[target] += hasher.relative_cost();
+        buckets[target].push((index, hasher));
+    }
+    buckets
+}
+
+fn should_use_parallel_pipeline(
+    total_bytes: u64,
+    hasher_count: usize,
+    total_cost: u32,
+    available_workers: usize,
+) -> bool {
+    if available_workers <= 1 || hasher_count == 0 {
+        return false;
+    }
+    if hasher_count == 1 {
+        return total_bytes >= SINGLE_PIPELINE_THRESHOLD;
+    }
+    if total_cost <= 2 {
+        return total_bytes >= FAST_PARALLEL_THRESHOLD;
+    }
+    total_bytes >= PARALLEL_THRESHOLD
+}
+
+pub fn hash_bytes_cancellable(
+    data: &[u8],
+    options: &HashOptions,
+    cancel_flag: &AtomicBool,
+) -> Option<Vec<HashResult>> {
+    if cancel_flag.load(Ordering::Relaxed) {
+        return None;
+    }
+
+    let mut hashers = build_hashers(options);
+    if hashers.is_empty() {
+        return Some(Vec::new());
+    }
+
+    let available_workers = thread::available_parallelism()
+        .map(std::num::NonZeroUsize::get)
+        .unwrap_or(4);
+    let total_cost: u32 = hashers.iter().map(SingleHasher::relative_cost).sum();
+
+    if hashers.len() > 1
+        && should_use_parallel_pipeline(
+            data.len() as u64,
+            hashers.len(),
+            total_cost,
+            available_workers,
+        )
+    {
+        let total_hashers = hashers.len();
+        let worker_count = available_workers.min(total_hashers).max(1);
+        let buckets = partition_hashers(hashers, worker_count);
+
+        return thread::scope(|scope| {
+            let mut handles = Vec::with_capacity(worker_count);
+            for mut bucket in buckets {
+                handles.push(scope.spawn(move || {
+                    for sub in data.chunks(SUB_CHUNK_SIZE) {
+                        if cancel_flag.load(Ordering::Relaxed) {
+                            return None;
+                        }
+                        for (_, hasher) in &mut bucket {
+                            hasher.update(sub);
+                        }
+                    }
+                    if cancel_flag.load(Ordering::Relaxed) {
+                        return None;
+                    }
+                    Some(
+                        bucket
+                            .into_iter()
+                            .map(|(index, hasher)| (index, hasher.finalize()))
+                            .collect::<Vec<_>>(),
+                    )
+                }));
+            }
+
+            let mut indexed_hashes: Vec<Option<HashResult>> = vec![None; total_hashers];
+            let mut cancelled = false;
+            for handle in handles {
+                match handle.join() {
+                    Ok(Some(results)) => {
+                        for (index, result) in results {
+                            indexed_hashes[index] = Some(result);
+                        }
+                    }
+                    Ok(None) | Err(_) => cancelled = true,
+                }
+            }
+            if cancelled || cancel_flag.load(Ordering::Relaxed) {
+                return None;
+            }
+            Some(indexed_hashes.into_iter().flatten().collect())
+        });
+    }
+
+    if !update_hashers_chunked(&mut hashers, data, cancel_flag, None) {
+        return None;
+    }
+    if cancel_flag.load(Ordering::Relaxed) {
+        return None;
+    }
+    Some(hashers.into_iter().map(SingleHasher::finalize).collect())
+}
+
+#[cfg(test)]
+fn hash_bytes(data: &[u8], options: &HashOptions) -> Vec<HashResult> {
+    let never_cancel = AtomicBool::new(false);
+    hash_bytes_cancellable(data, options, &never_cancel).unwrap_or_default()
 }
 
 type FileHashBatch = Option<(Vec<HashResult>, u64)>;
@@ -387,21 +536,30 @@ where
         }
 
         let chunk = &buffer[..bytes_read];
-        for hasher in &mut hashers {
-            hasher.update(chunk);
+        if !update_hashers_chunked(&mut hashers, chunk, cancel_flag, None) {
+            return Ok(None);
         }
 
         bytes_processed = bytes_processed.saturating_add(bytes_read as u64);
 
         if last_emit.elapsed() >= PROGRESS_INTERVAL {
             let effective_total = total_bytes.max(bytes_processed);
+            let percentage = if bytes_processed < effective_total {
+                compute_percentage(bytes_processed, effective_total).min(99.9)
+            } else {
+                99.9
+            };
             on_progress(HashProgress {
                 bytes_processed,
                 total_bytes: effective_total,
-                percentage: compute_percentage(bytes_processed, effective_total),
+                percentage,
             });
             last_emit = Instant::now();
         }
+    }
+
+    if cancel_flag.load(Ordering::Relaxed) {
+        return Ok(None);
     }
 
     on_progress(HashProgress {
@@ -429,29 +587,10 @@ where
 {
     let total_hashers = hashers.len();
     let worker_count = available_workers.min(total_hashers).max(1);
-
-    let mut indexed: Vec<(usize, SingleHasher)> = hashers.into_iter().enumerate().collect();
-    indexed.sort_by(|(idx_a, a), (idx_b, b)| {
-        b.relative_cost()
-            .cmp(&a.relative_cost())
-            .then_with(|| idx_a.cmp(idx_b))
-    });
-
-    let mut buckets: Vec<Vec<(usize, SingleHasher)>> =
-        (0..worker_count).map(|_| Vec::new()).collect();
-    let mut bucket_loads = vec![0u32; worker_count];
-    for (index, hasher) in indexed {
-        let target = bucket_loads
-            .iter()
-            .enumerate()
-            .min_by_key(|&(_, load)| load)
-            .map(|(idx, _)| idx)
-            .unwrap_or(0);
-        bucket_loads[target] += hasher.relative_cost();
-        buckets[target].push((index, hasher));
-    }
+    let buckets = partition_hashers(hashers, worker_count);
 
     let read_aborted = AtomicBool::new(false);
+    let completed_bytes = AtomicU64::new(0);
     let (recycle_tx, recycle_rx) = mpsc::sync_channel::<Vec<u8>>(CHANNEL_DEPTH + 2);
 
     thread::scope(|scope| {
@@ -461,20 +600,24 @@ where
         for mut bucket in buckets {
             let (tx, rx) = mpsc::sync_channel::<(Arc<Vec<u8>>, usize)>(CHANNEL_DEPTH);
             let read_aborted_ref = &read_aborted;
+            let completed_bytes_ref = &completed_bytes;
             let worker_recycle_tx = recycle_tx.clone();
             senders.push(tx);
             handles.push(scope.spawn(move || {
                 while let Ok((chunk, len)) = rx.recv() {
                     let data = &chunk[..len];
-                    for (_, hasher) in &mut bucket {
+                    for sub in data.chunks(SUB_CHUNK_SIZE) {
                         if cancel_flag.load(Ordering::Relaxed)
                             || read_aborted_ref.load(Ordering::Relaxed)
                         {
                             return None;
                         }
-                        hasher.update(data);
+                        for (_, hasher) in &mut bucket {
+                            hasher.update(sub);
+                        }
                     }
                     if let Ok(buf) = Arc::try_unwrap(chunk) {
+                        completed_bytes_ref.fetch_add(len as u64, Ordering::Relaxed);
                         let _ = worker_recycle_tx.try_send(buf);
                     }
                 }
@@ -492,10 +635,28 @@ where
 
         drop(recycle_tx);
 
-        let mut bytes_processed: u64 = 0;
+        let mut bytes_read_total: u64 = 0;
+        let mut last_reported_bytes: u64 = 0;
         let mut last_emit = Instant::now();
         let mut read_error: Option<String> = None;
         let mut cancelled = false;
+
+        let mut maybe_emit_progress = |current_read_total: u64, force_check: bool| {
+            if !force_check && last_emit.elapsed() < PROGRESS_INTERVAL {
+                return;
+            }
+            let done = completed_bytes.load(Ordering::Relaxed);
+            if done > last_reported_bytes {
+                let effective_total = total_bytes.max(current_read_total).max(done);
+                on_progress(HashProgress {
+                    bytes_processed: done,
+                    total_bytes: effective_total,
+                    percentage: compute_percentage(done, effective_total).min(99.9),
+                });
+                last_reported_bytes = done;
+                last_emit = Instant::now();
+            }
+        };
 
         loop {
             if cancel_flag.load(Ordering::Relaxed) {
@@ -524,17 +685,8 @@ where
                         break;
                     }
 
-                    bytes_processed = bytes_processed.saturating_add(bytes_read as u64);
-
-                    if last_emit.elapsed() >= PROGRESS_INTERVAL {
-                        let effective_total = total_bytes.max(bytes_processed);
-                        on_progress(HashProgress {
-                            bytes_processed,
-                            total_bytes: effective_total,
-                            percentage: compute_percentage(bytes_processed, effective_total),
-                        });
-                        last_emit = Instant::now();
-                    }
+                    bytes_read_total = bytes_read_total.saturating_add(bytes_read as u64);
+                    maybe_emit_progress(bytes_read_total, false);
                 }
                 Err(err) => {
                     read_aborted.store(true, Ordering::Relaxed);
@@ -545,6 +697,22 @@ where
         }
 
         drop(senders);
+
+        if read_error.is_none() && !cancelled {
+            loop {
+                if cancel_flag.load(Ordering::Relaxed) {
+                    cancelled = true;
+                    break;
+                }
+                match recycle_rx.recv_timeout(PROGRESS_INTERVAL) {
+                    Ok(_buf) => maybe_emit_progress(bytes_read_total, false),
+                    Err(mpsc::RecvTimeoutError::Timeout) => {
+                        maybe_emit_progress(bytes_read_total, true);
+                    }
+                    Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                }
+            }
+        }
 
         let mut indexed_hashes: Vec<Option<HashResult>> = vec![None; total_hashers];
         for handle in handles {
@@ -570,13 +738,50 @@ where
         let hashes: Vec<HashResult> = indexed_hashes.into_iter().flatten().collect();
 
         on_progress(HashProgress {
-            bytes_processed,
-            total_bytes: bytes_processed,
+            bytes_processed: bytes_read_total,
+            total_bytes: bytes_read_total,
             percentage: 100.0,
         });
 
-        Ok(Some((hashes, bytes_processed)))
+        Ok(Some((hashes, bytes_read_total)))
     })
+}
+
+fn open_file_sequential(path: &Path) -> io::Result<File> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_FLAG_SEQUENTIAL_SCAN: u32 = 0x0800_0000;
+        OpenOptions::new()
+            .read(true)
+            .custom_flags(FILE_FLAG_SEQUENTIAL_SCAN)
+            .open(path)
+    }
+
+    #[cfg(not(windows))]
+    {
+        let file = OpenOptions::new().read(true).open(path)?;
+
+        #[cfg(target_os = "linux")]
+        {
+            use std::os::fd::AsRawFd;
+            // SAFETY: `file.as_raw_fd()` is a valid open file descriptor; advisory hint only.
+            unsafe {
+                libc::posix_fadvise(file.as_raw_fd(), 0, 0, libc::POSIX_FADV_SEQUENTIAL);
+            }
+        }
+
+        #[cfg(target_os = "macos")]
+        {
+            use std::os::fd::AsRawFd;
+            // SAFETY: `file.as_raw_fd()` is a valid open file descriptor; advisory hint only.
+            unsafe {
+                libc::fcntl(file.as_raw_fd(), libc::F_RDAHEAD, 1);
+            }
+        }
+
+        Ok(file)
+    }
 }
 
 fn validate_regular_file_metadata(metadata: &std::fs::Metadata) -> Result<(), String> {
@@ -598,11 +803,16 @@ pub fn hash_file_with_progress<F>(
 where
     F: FnMut(HashProgress),
 {
+    if cancel_flag.load(Ordering::Relaxed) {
+        return Ok(FileHashOutcome::Cancelled);
+    }
+
     let pre_metadata =
         std::fs::metadata(path).map_err(|err| format!("Failed to open file: {err}"))?;
     validate_regular_file_metadata(&pre_metadata)?;
 
-    let mut file = File::open(path).map_err(|err| format!("Failed to open file: {err}"))?;
+    let mut file =
+        open_file_sequential(path).map_err(|err| format!("Failed to open file: {err}"))?;
     let metadata = file
         .metadata()
         .map_err(|err| format!("Failed to read file metadata: {err}"))?;
@@ -618,6 +828,10 @@ where
         });
     }
 
+    if cancel_flag.load(Ordering::Relaxed) {
+        return Ok(FileHashOutcome::Cancelled);
+    }
+
     let started_at = Instant::now();
 
     on_progress(HashProgress {
@@ -629,8 +843,14 @@ where
     let available_workers = thread::available_parallelism()
         .map(std::num::NonZeroUsize::get)
         .unwrap_or(4);
+    let total_cost: u32 = hashers.iter().map(SingleHasher::relative_cost).sum();
 
-    let batch = if total_bytes >= PARALLEL_THRESHOLD && hashers.len() > 1 && available_workers > 1 {
+    let batch = if should_use_parallel_pipeline(
+        total_bytes,
+        hashers.len(),
+        total_cost,
+        available_workers,
+    ) {
         hash_file_parallel(
             &mut file,
             hashers,
@@ -1048,5 +1268,71 @@ mod tests {
         let cancel = AtomicBool::new(false);
         let err = hash_file_with_progress(&dir, &all_options(), &cancel, |_| {}).unwrap_err();
         assert!(err.contains("directory"));
+    }
+
+    #[test]
+    fn pre_cancelled_file_hash_exits_before_io_or_progress() {
+        let cancel = AtomicBool::new(true);
+        let mut updates = Vec::new();
+        let outcome = hash_file_with_progress(
+            Path::new("/definitely/nonexistent/deadhash_test_file"),
+            &all_options(),
+            &cancel,
+            |p| updates.push(p),
+        )
+        .unwrap();
+
+        assert_eq!(outcome, FileHashOutcome::Cancelled);
+        assert!(updates.is_empty());
+    }
+
+    #[test]
+    fn single_algorithm_large_file_pipeline_matches_hash_bytes() {
+        let payload: Vec<u8> = (0..(9 * 1024 * 1024)).map(|i| (i % 199) as u8).collect();
+        let temp = TempTestFile::create("single_pipeline", &payload);
+        let opts = HashOptions {
+            sha256: true,
+            ..Default::default()
+        };
+        let cancel = AtomicBool::new(false);
+        let mut updates = Vec::new();
+        let outcome =
+            hash_file_with_progress(temp.path(), &opts, &cancel, |p| updates.push(p)).unwrap();
+
+        match outcome {
+            FileHashOutcome::Completed {
+                hashes,
+                total_bytes,
+                ..
+            } => {
+                assert_eq!(hashes, hash_bytes(&payload, &opts));
+                assert_eq!(total_bytes, payload.len() as u64);
+            }
+            FileHashOutcome::Cancelled => panic!("expected completed outcome"),
+        }
+        assert!(updates.len() >= 2);
+        for mid in &updates[..updates.len() - 1] {
+            assert!(mid.percentage < 100.0);
+        }
+        assert!((updates.last().unwrap().percentage - 100.0).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn hash_bytes_cancellable_supports_cancellation_and_parallel_inputs() {
+        let cancel = AtomicBool::new(true);
+        assert!(hash_bytes_cancellable(b"hello", &all_options(), &cancel).is_none());
+
+        let payload: Vec<u8> = (0..(5 * 1024 * 1024)).map(|i| (i % 251) as u8).collect();
+        let active = AtomicBool::new(false);
+        let parallel_res = hash_bytes_cancellable(&payload, &all_options(), &active).unwrap();
+        let mut seq_hashers = build_hashers(&all_options());
+        for hasher in &mut seq_hashers {
+            hasher.update(&payload);
+        }
+        let expected: Vec<HashResult> = seq_hashers
+            .into_iter()
+            .map(SingleHasher::finalize)
+            .collect();
+        assert_eq!(parallel_res, expected);
     }
 }

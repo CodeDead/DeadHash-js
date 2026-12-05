@@ -24,7 +24,7 @@ import {
 } from '../constants/algorithms';
 import { useUpdateCheck } from '../hooks/useUpdateCheck';
 import { LANGUAGES } from '../i18n';
-import { useHash } from '../state/hashContext';
+import { useHashActions, useHashAlgorithms } from '../state/hashContext';
 import { useSettings } from '../state/settingsContext';
 
 const LANGUAGE_SELECT_DATA = LANGUAGES.map((lang) => ({
@@ -51,7 +51,8 @@ const SettingsPage = () => {
     setUppercaseHashes,
     resetSettings,
   } = useSettings();
-  const { algorithms, setAlgorithmEnabled, resetAlgorithms } = useHash();
+  const { algorithms } = useHashAlgorithms();
+  const { setAlgorithmEnabled, resetAlgorithms } = useHashActions();
   const { colorScheme, setColorScheme } = useMantineColorScheme();
   const { loading, result, error, checkUpdates, clearResult, clearError, setError } =
     useUpdateCheck();

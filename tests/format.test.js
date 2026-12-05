@@ -15,8 +15,13 @@ test('formatBytes handles zero, negative, non-finite, sub-byte, and multi-unit v
   assert.equal(formatBytes(Number.NaN), '0 B');
   assert.equal(formatBytes(Number.POSITIVE_INFINITY), '0 B');
   assert.equal(formatBytes(0.5), '0.50 B');
+  assert.equal(formatBytes(0.996), '1 B');
   assert.equal(formatBytes(512), '512 B');
+  assert.equal(formatBytes(1023.6), '1.00 KB');
   assert.equal(formatBytes(1024), '1.00 KB');
+  assert.equal(formatBytes(9.996 * 1024), '10.0 KB');
+  assert.equal(formatBytes(99.96 * 1024), '100 KB');
+  assert.equal(formatBytes(1023.6 * 1024), '1.00 MB');
   assert.equal(formatBytes(15 * 1024 * 1024), '15.0 MB');
   assert.equal(formatBytes(250 * 1024 * 1024), '250 MB');
 });

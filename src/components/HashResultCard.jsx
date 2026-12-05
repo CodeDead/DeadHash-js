@@ -2,13 +2,14 @@ import { memo, useEffect, useRef, useState } from 'react';
 import { ActionIcon, Badge, Card, Group, Text, ThemeIcon, Tooltip } from '@mantine/core';
 import IconCheck from '@tabler/icons-react/icons/IconCheck';
 import IconCopy from '@tabler/icons-react/icons/IconCopy';
-import { useSettings } from '../state/settingsContext';
+import { useHashDisplay, useLocale } from '../state/settingsContext';
 import { copySelectionOrValue, copyTextToClipboard } from '../utils/clipboard';
 import { formatHash } from '../utils/format';
 import { ContextMenuArea } from './ContextMenuArea';
 
 export const HashResultCard = memo(({ hashType, hash, isMatch, onError }) => {
-  const { t, uppercaseHashes } = useSettings();
+  const { t } = useLocale();
+  const { uppercaseHashes } = useHashDisplay();
   const [copied, setCopied] = useState(false);
   const hashTextRef = useRef(null);
   const timerRef = useRef(null);

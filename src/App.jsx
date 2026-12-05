@@ -8,11 +8,11 @@ import { AppNavbar } from './components/AppNavbar';
 import { DropZone } from './components/DropZone';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { UpdateModal } from './components/UpdateModal';
+import FileHashPage from './pages/FileHashPage';
 import { checkForAppUpdates } from './services/updater';
 import { useHashActions } from './state/hashContext';
 import { useSettings } from './state/settingsContext';
 
-const FileHashPage = lazy(() => import('./pages/FileHashPage'));
 const TextHashPage = lazy(() => import('./pages/TextHashPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const AboutPage = lazy(() => import('./pages/AboutPage'));
@@ -51,7 +51,7 @@ const App = () => {
 
   return (
     <MantineProvider defaultColorScheme="auto" deduplicateInlineStyles>
-      <ErrorBoundary title={t.errorTitle}>
+      <ErrorBoundary title={t.errorTitle} reloadLabel={t.reload}>
         <BrowserRouter>
           <DropZone enabled={canDragDrop} onDrop={setFilePath} reRoute="/file">
             <AppShell

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Box, Menu, Portal } from '@mantine/core';
 import IconClipboard from '@tabler/icons-react/icons/IconClipboard';
 import IconCopy from '@tabler/icons-react/icons/IconCopy';
-import { useSettings } from '../state/settingsContext';
+import { useLocale } from '../state/settingsContext';
 import { canReadClipboard } from '../utils/clipboard';
 
 const isEditableElement = (target) => {
@@ -12,7 +12,7 @@ const isEditableElement = (target) => {
 };
 
 export const ContextMenuArea = ({ children, onCopy, onPaste, disabled = false }) => {
-  const { t } = useSettings();
+  const { t } = useLocale();
   const [menuPos, setMenuPos] = useState(null);
   const openIdRef = useRef(0);
   const pasteSupported = Boolean(onPaste) && canReadClipboard();
@@ -42,7 +42,16 @@ export const ContextMenuArea = ({ children, onCopy, onPaste, disabled = false })
     }
     event.preventDefault();
     openIdRef.current += 1;
-    setMenuPos({ x: event.clientX, y: event.clientY, id: openIdRef.current });
+
+    let x = event.clientX;
+    let y = event.clientY;
+    if (x === 0 && y === 0 && typeof event.currentTarget?.getBoundingClientRect === 'function') {
+      const rect = event.currentTarget.getBoundingClientRect();
+      x = Math.round(rect.left + Math.min(rect.width / 2, 24));
+      y = Math.round(rect.top + Math.min(rect.height / 2, 24));
+    }
+
+    setMenuPos({ x, y, id: openIdRef.current });
   };
 
   const preventFocusSteal = (event) => {
@@ -57,7 +66,14 @@ export const ContextMenuArea = ({ children, onCopy, onPaste, disabled = false })
       {isOpen ? (
         <Portal>
           <Box pos="fixed" top={menuPos.y} left={menuPos.x} style={{ pointerEvents: 'none' }}>
-            <Menu key={menuPos.id} opened onClose={() => setMenuPos(null)} shadow="md" width={160}>
+            <Menu
+              key={menuPos.id}
+              opened
+              position="bottom-start"
+              onClose={() => setMenuPos(null)}
+              shadow="md"
+              width={160}
+            >
               <Menu.Target>
                 <Box w={1} h={1} />
               </Menu.Target>

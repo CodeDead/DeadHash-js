@@ -108,6 +108,10 @@ cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
+## AI Disclosure
+
+AI tools may be used in this project to assist with translations, code refactoring and generating commit messages. All changes are reviewed and verified before being committed.
+
 ## About
 
 This project is maintained by CodeDead. You can find more about us using the following links:

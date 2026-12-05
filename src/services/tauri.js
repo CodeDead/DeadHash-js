@@ -1,16 +1,11 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { getVersion } from '@tauri-apps/api/app';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { open, save } from '@tauri-apps/plugin-dialog';
+import { open } from '@tauri-apps/plugin-dialog';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { arch, platform } from '@tauri-apps/plugin-os';
 
-const EXPORT_FILTERS = {
-  csv: { name: 'CSV', extensions: ['csv'] },
-  json: { name: 'JSON', extensions: ['json'] },
-  html: { name: 'HTML', extensions: ['html'] },
-  txt: { name: 'Text', extensions: ['txt'] },
-};
+const SUPPORTED_EXPORT_FORMATS = new Set(['csv', 'json', 'html', 'txt']);
 
 const getLocalDateStamp = () => {
   const now = new Date();
@@ -30,8 +25,10 @@ export const calculateFileHash = (filePath, options, onProgress, calcId) => {
 
 export const cancelFileHash = (calcId = null) => invoke('cancel_file_hash', { calcId });
 
-export const calculateTextHash = (text, options) =>
-  invoke('calculate_text_hash', { text, options });
+export const calculateTextHash = (text, options, calcId) =>
+  invoke('calculate_text_hash', { text, options, calcId });
+
+export const cancelTextHash = (calcId = null) => invoke('cancel_text_hash', { calcId });
 
 export const selectFileDialog = async () => {
   const selected = await open({
@@ -42,21 +39,13 @@ export const selectFileDialog = async () => {
 };
 
 export const exportHashes = async (format, hashes) => {
-  const filter = EXPORT_FILTERS[format];
-  if (!filter) {
+  if (!SUPPORTED_EXPORT_FORMATS.has(format)) {
     throw new Error(`Unsupported export format: ${format}`);
   }
 
   const dateStamp = getLocalDateStamp();
-  const filePath = await save({
-    defaultPath: `DeadHash-Export-${dateStamp}.${format}`,
-    filters: [filter],
-  });
-
-  if (!filePath) return false;
-
-  await invoke('export_hashes', { filePath, format, hashes });
-  return true;
+  const defaultFileName = `DeadHash-Export-${dateStamp}.${format}`;
+  return invoke('export_hashes', { format, defaultFileName, hashes });
 };
 
 export const openExternalUrl = (url) => openUrl(url);

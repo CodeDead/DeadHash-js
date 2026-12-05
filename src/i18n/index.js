@@ -1,36 +1,54 @@
-import de from './locales/de.js';
 import en from './locales/en.js';
-import es from './locales/es.js';
-import fr from './locales/fr.js';
-import it from './locales/it.js';
-import ja from './locales/ja.js';
-import nl from './locales/nl.js';
-import pt from './locales/pt.js';
-import ru from './locales/ru.js';
-import tr from './locales/tr.js';
-import uk from './locales/uk.js';
 
 export const DEFAULT_LOCALE = 'en';
 
 export const LANGUAGES = [
-  { code: 'de', label: 'Deutsch', messages: de },
-  { code: 'en', label: 'English', messages: en },
-  { code: 'es', label: 'Español', messages: es },
-  { code: 'fr', label: 'Français', messages: fr },
-  { code: 'it', label: 'Italiano', messages: it },
-  { code: 'ja', label: '日本語', messages: ja },
-  { code: 'nl', label: 'Nederlands', messages: nl },
-  { code: 'pt', label: 'Português', messages: pt },
-  { code: 'ru', label: 'Русский', messages: ru },
-  { code: 'tr', label: 'Türkçe', messages: tr },
-  { code: 'uk', label: 'Українська', messages: uk },
+  { code: 'de', label: 'Deutsch', load: () => import('./locales/de.js') },
+  { code: 'en', label: 'English', load: async () => ({ default: en }) },
+  { code: 'es', label: 'Español', load: () => import('./locales/es.js') },
+  { code: 'fr', label: 'Français', load: () => import('./locales/fr.js') },
+  { code: 'it', label: 'Italiano', load: () => import('./locales/it.js') },
+  { code: 'ja', label: '日本語', load: () => import('./locales/ja.js') },
+  { code: 'nl', label: 'Nederlands', load: () => import('./locales/nl.js') },
+  { code: 'pt', label: 'Português', load: () => import('./locales/pt.js') },
+  { code: 'ru', label: 'Русский', load: () => import('./locales/ru.js') },
+  { code: 'tr', label: 'Türkçe', load: () => import('./locales/tr.js') },
+  { code: 'uk', label: 'Українська', load: () => import('./locales/uk.js') },
 ];
 
-const LOCALES_BY_CODE = Object.fromEntries(LANGUAGES.map((lang) => [lang.code, lang.messages]));
+const LANGUAGE_BY_CODE = Object.fromEntries(LANGUAGES.map((lang) => [lang.code, lang]));
+const LOADED_MESSAGES = { [DEFAULT_LOCALE]: en };
+const IN_FLIGHT_LOADS = new Map();
 
-export const isValidLocale = (code) => Object.hasOwn(LOCALES_BY_CODE, code);
+export const isValidLocale = (code) => Object.hasOwn(LANGUAGE_BY_CODE, code);
 
-export const getMessages = (code) => LOCALES_BY_CODE[code] ?? LOCALES_BY_CODE[DEFAULT_LOCALE];
+export const getMessages = (code) => LOADED_MESSAGES[code] ?? LOADED_MESSAGES[DEFAULT_LOCALE];
+
+export const loadMessages = async (code) => {
+  const targetCode = isValidLocale(code) ? code : DEFAULT_LOCALE;
+  if (LOADED_MESSAGES[targetCode]) {
+    return LOADED_MESSAGES[targetCode];
+  }
+
+  let pending = IN_FLIGHT_LOADS.get(targetCode);
+  if (!pending) {
+    pending = LANGUAGE_BY_CODE[targetCode]
+      .load()
+      .then((mod) => {
+        const messages = mod.default ?? mod;
+        LOADED_MESSAGES[targetCode] = messages;
+        IN_FLIGHT_LOADS.delete(targetCode);
+        return messages;
+      })
+      .catch((error) => {
+        IN_FLIGHT_LOADS.delete(targetCode);
+        throw error;
+      });
+    IN_FLIGHT_LOADS.set(targetCode, pending);
+  }
+
+  return pending;
+};
 
 export const migrateLegacyLocaleIndex = (indexStr) => {
   const index = parseInt(indexStr, 10);

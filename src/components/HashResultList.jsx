@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActionIcon,
   Alert,
@@ -20,7 +20,7 @@ import IconLetterCaseLower from '@tabler/icons-react/icons/IconLetterCaseLower';
 import IconLetterCaseUpper from '@tabler/icons-react/icons/IconLetterCaseUpper';
 import IconX from '@tabler/icons-react/icons/IconX';
 import { useHashAlgorithms } from '../state/hashContext';
-import { useSettings } from '../state/settingsContext';
+import { useHashDisplay, useLocale, useSettingsActions } from '../state/settingsContext';
 import { copyTextToClipboard } from '../utils/clipboard';
 import { evaluateComparison } from '../utils/compare';
 import {
@@ -32,11 +32,14 @@ import {
 import { HashResultCard } from './HashResultCard';
 
 export const HashResultList = ({ hashes, compareHash, stats, onError }) => {
-  const { t, uppercaseHashes, setUppercaseHashes } = useSettings();
+  const { t } = useLocale();
+  const { uppercaseHashes } = useHashDisplay();
+  const { setUppercaseHashes } = useSettingsActions();
   const { algorithms } = useHashAlgorithms();
-  const [copiedAll, setCopiedAll] = useState(false);
+  const [copiedHashesRef, setCopiedHashesRef] = useState(null);
   const timerRef = useRef(null);
   const mountedRef = useRef(true);
+  const copiedAll = Boolean(hashes && copiedHashesRef === hashes);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -46,20 +49,30 @@ export const HashResultList = ({ hashes, compareHash, stats, onError }) => {
     };
   }, []);
 
+  const comparison = useMemo(
+    () => evaluateComparison(hashes, compareHash, algorithms),
+    [hashes, compareHash, algorithms],
+  );
+  const matchedTypeSet = useMemo(
+    () => (comparison?.matched ? new Set(comparison.matchedTypes) : null),
+    [comparison],
+  );
+  const throughput = useMemo(
+    () => (stats ? formatThroughput(stats.totalBytes, stats.elapsedMs) : null),
+    [stats],
+  );
+
   if (!hashes?.length) return null;
 
-  const comparison = evaluateComparison(hashes, compareHash, algorithms);
-  const throughput = stats ? formatThroughput(stats.totalBytes, stats.elapsedMs) : null;
-  const trimmedCompareLower = compareHash?.trim().toLowerCase() ?? '';
-
   const handleCopyAll = () => {
-    copyTextToClipboard(formatHashesForClipboard(hashes, uppercaseHashes))
+    const targetHashes = hashes;
+    copyTextToClipboard(formatHashesForClipboard(targetHashes, uppercaseHashes))
       .then(() => {
         if (!mountedRef.current) return;
-        setCopiedAll(true);
+        setCopiedHashesRef(targetHashes);
         if (timerRef.current) clearTimeout(timerRef.current);
         timerRef.current = setTimeout(() => {
-          if (mountedRef.current) setCopiedAll(false);
+          if (mountedRef.current) setCopiedHashesRef(null);
         }, 1500);
       })
       .catch((error) => {
@@ -163,9 +176,7 @@ export const HashResultList = ({ hashes, compareHash, stats, onError }) => {
             key={`${item.type}-${item.hash}`}
             hashType={item.type}
             hash={item.hash}
-            isMatch={
-              Boolean(trimmedCompareLower) && trimmedCompareLower === item.hash.toLowerCase()
-            }
+            isMatch={Boolean(matchedTypeSet?.has(item.type))}
             onError={onError}
           />
         ))}

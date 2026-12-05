@@ -17,23 +17,53 @@ import { HashResultList } from '../components/HashResultList';
 import { PageHeader } from '../components/PageHeader';
 import { VirusTotalButton } from '../components/VirusTotalButton';
 import { selectFileDialog } from '../services/tauri';
-import { useHash } from '../state/hashContext';
-import { useSettings } from '../state/settingsContext';
+import {
+  useHashActions,
+  useHashAlgorithms,
+  useHashFile,
+  useHashFileProgress,
+} from '../state/hashContext';
+import { useLocale } from '../state/settingsContext';
 import { formatBytes } from '../utils/format';
 
+const FileHashProgress = ({ cancelling, onCancel, cancelLabel }) => {
+  const progress = useHashFileProgress();
+  const rawPercentage = progress?.percentage ?? 0;
+  const displayPercentage =
+    rawPercentage >= 100 ? 100 : Math.min(99, Math.max(0, Math.floor(rawPercentage)));
+
+  return (
+    <Group align="center" gap="md" wrap="nowrap">
+      <Stack flex={1} gap={4}>
+        <Progress value={rawPercentage} animated />
+        <Group justify="space-between">
+          <Text size="xs" c="dimmed">
+            {formatBytes(progress?.bytesProcessed ?? 0)} / {formatBytes(progress?.totalBytes ?? 0)}
+          </Text>
+          <Text size="xs" c="dimmed">
+            {displayPercentage}%
+          </Text>
+        </Group>
+      </Stack>
+      <Button variant="default" disabled={cancelling} loading={cancelling} onClick={onCancel}>
+        {cancelLabel}
+      </Button>
+    </Group>
+  );
+};
+
 const FileHashPage = () => {
-  const { t } = useSettings();
+  const { t } = useLocale();
+  const { hasEnabledAlgorithms } = useHashAlgorithms();
+  const { file, runFileCalculation } = useHashFile();
   const {
-    hasEnabledAlgorithms,
-    file,
     setFilePath,
     setFileComparing,
     setFileCompareHash,
     setFileError,
     clearFile,
-    runFileCalculation,
     cancelFileCalculation,
-  } = useHash();
+  } = useHashActions();
 
   const selectingRef = useRef(false);
   const loadingRef = useRef(file.loading);
@@ -65,7 +95,6 @@ const FileHashPage = () => {
     }
   };
 
-  const progressPercentage = file.progress?.percentage ?? 0;
   const canClear = Boolean(
     file.path || file.hashes?.length > 0 || (file.comparing && file.compareHash),
   );
@@ -123,28 +152,11 @@ const FileHashPage = () => {
           ) : null}
 
           {file.loading ? (
-            <Group align="center" gap="md" wrap="nowrap">
-              <Stack flex={1} gap={4}>
-                <Progress value={progressPercentage} animated />
-                <Group justify="space-between">
-                  <Text size="xs" c="dimmed">
-                    {formatBytes(file.progress?.bytesProcessed ?? 0)} /{' '}
-                    {formatBytes(file.progress?.totalBytes ?? 0)}
-                  </Text>
-                  <Text size="xs" c="dimmed">
-                    {Math.round(progressPercentage)}%
-                  </Text>
-                </Group>
-              </Stack>
-              <Button
-                variant="default"
-                disabled={file.cancelling}
-                loading={file.cancelling}
-                onClick={cancelFileCalculation}
-              >
-                {t.cancel}
-              </Button>
-            </Group>
+            <FileHashProgress
+              cancelling={file.cancelling}
+              onCancel={cancelFileCalculation}
+              cancelLabel={t.cancel}
+            />
           ) : (
             <Group justify="space-between" align="center">
               <Group gap="xs">
