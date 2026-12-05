@@ -1,21 +1,27 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import {
   Button,
   Card,
   Checkbox,
   Container,
+  Divider,
   Group,
   Radio,
   Select,
   SimpleGrid,
   Stack,
+  Text,
   Title,
   useMantineColorScheme,
 } from '@mantine/core';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { PageHeader } from '../components/PageHeader';
 import { UpdateCheckModals } from '../components/UpdateCheckModals';
-import { CRC_ALGORITHMS, CRYPTO_ALGORITHMS, NON_CRYPTO_ALGORITHMS } from '../constants/algorithms';
+import {
+  CRC_ALGORITHMS,
+  CRYPTO_ALGORITHM_GROUPS,
+  NON_CRYPTO_ALGORITHMS,
+} from '../constants/algorithms';
 import { useUpdateCheck } from '../hooks/useUpdateCheck';
 import { LANGUAGES } from '../i18n';
 import { useHash } from '../state/hashContext';
@@ -116,16 +122,28 @@ const SettingsPage = () => {
               {t.cryptography}
             </Title>
             <Card withBorder>
-              <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="sm">
-                {CRYPTO_ALGORITHMS.map(({ key, label }) => (
-                  <Checkbox
-                    key={key}
-                    checked={algorithms[key]}
-                    onChange={(e) => setAlgorithmEnabled(key, e.currentTarget.checked)}
-                    label={label}
-                  />
+              <Stack gap="md">
+                {CRYPTO_ALGORITHM_GROUPS.map((group, index) => (
+                  <Fragment key={group.id}>
+                    {index > 0 ? <Divider /> : null}
+                    <div>
+                      <Text size="xs" fw={600} c="dimmed" tt="uppercase" mb="xs">
+                        {group.labelKey ? t[group.labelKey] : group.label}
+                      </Text>
+                      <SimpleGrid cols={{ base: 2, sm: 4 }} spacing="sm">
+                        {group.algorithms.map(({ key, label }) => (
+                          <Checkbox
+                            key={key}
+                            checked={algorithms[key]}
+                            onChange={(e) => setAlgorithmEnabled(key, e.currentTarget.checked)}
+                            label={label}
+                          />
+                        ))}
+                      </SimpleGrid>
+                    </div>
+                  </Fragment>
                 ))}
-              </SimpleGrid>
+              </Stack>
             </Card>
           </div>
 

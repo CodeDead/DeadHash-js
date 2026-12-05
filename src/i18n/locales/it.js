@@ -22,6 +22,7 @@ export default {
   showHeaderLanguageButton: "Mostra il pulsante della lingua nell'intestazione",
   showPageHeaders: 'Mostra intestazioni di pagina',
   cryptography: 'Crittografia',
+  legacy: 'Obsoleti',
   cyclicRedundancyCheck: 'Controllo di ridondanza ciclico',
   nonCryptographic: 'Non crittografico',
   file: 'File',

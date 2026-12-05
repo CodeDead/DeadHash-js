@@ -8,17 +8,19 @@
 
 DeadHash is a free and open-source desktop utility to calculate file and text hashes and checksums. The following calculations are supported:
 
-- MD4
-- MD5
-- SHA-1
 - SHA-224
 - SHA-256
 - SHA-384
 - SHA-512
 - SHA3-256
 - SHA3-512
-- RIPEMD-160
+- BLAKE2b-512
+- BLAKE2s-256
 - BLAKE3
+- MD4
+- MD5
+- SHA-1
+- RIPEMD-160
 - CRC1
 - CRC8
 - CRC16

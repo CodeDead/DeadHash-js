@@ -8,6 +8,7 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use blake2::{Blake2b512, Blake2s256};
 use blake3::Hasher as Blake3Hasher;
 use crc::{CRC_8_SMBUS, CRC_16_ARC, CRC_24_OPENPGP, Crc};
 use crc32fast::Hasher as Crc32Hasher;
@@ -84,6 +85,10 @@ pub struct HashOptions {
     #[serde(default)]
     pub ripemd160: bool,
     #[serde(default)]
+    pub blake2b512: bool,
+    #[serde(default)]
+    pub blake2s256: bool,
+    #[serde(default)]
     pub blake3: bool,
     #[serde(default)]
     pub crc1: bool,
@@ -132,6 +137,8 @@ enum SingleHasher {
     Sha3_256(Box<Sha3_256>),
     Sha3_512(Box<Sha3_512>),
     Ripemd160(Ripemd160),
+    Blake2b512(Box<Blake2b512>),
+    Blake2s256(Box<Blake2s256>),
     Blake3(Box<Blake3Hasher>),
     Crc1(u8),
     Crc8(crc::Digest<'static, u8>),
@@ -154,6 +161,8 @@ impl SingleHasher {
             Self::Sha3_256(h) => h.update(data),
             Self::Sha3_512(h) => h.update(data),
             Self::Ripemd160(h) => h.update(data),
+            Self::Blake2b512(h) => h.update(data),
+            Self::Blake2s256(h) => h.update(data),
             Self::Blake3(h) => {
                 h.update(data);
             }
@@ -210,6 +219,14 @@ impl SingleHasher {
                 hash_type: "RIPEMD-160".into(),
                 hash: encode_hex(&h.finalize()),
             },
+            Self::Blake2b512(h) => HashResult {
+                hash_type: "BLAKE2b-512".into(),
+                hash: encode_hex(&h.finalize()),
+            },
+            Self::Blake2s256(h) => HashResult {
+                hash_type: "BLAKE2s-256".into(),
+                hash: encode_hex(&h.finalize()),
+            },
             Self::Blake3(h) => HashResult {
                 hash_type: "BLAKE3".into(),
                 hash: encode_hex(h.finalize().as_bytes()),
@@ -243,16 +260,7 @@ impl SingleHasher {
 }
 
 fn build_hashers(options: &HashOptions) -> Vec<SingleHasher> {
-    let mut hashers = Vec::with_capacity(17);
-    if options.md4 {
-        hashers.push(SingleHasher::Md4(Md4::new()));
-    }
-    if options.md5 {
-        hashers.push(SingleHasher::Md5(Md5::new()));
-    }
-    if options.sha1 {
-        hashers.push(SingleHasher::Sha1(Sha1::new()));
-    }
+    let mut hashers = Vec::with_capacity(19);
     if options.sha224 {
         hashers.push(SingleHasher::Sha224(Sha224::new()));
     }
@@ -271,11 +279,26 @@ fn build_hashers(options: &HashOptions) -> Vec<SingleHasher> {
     if options.sha3512 {
         hashers.push(SingleHasher::Sha3_512(Box::new(Sha3_512::new())));
     }
-    if options.ripemd160 {
-        hashers.push(SingleHasher::Ripemd160(Ripemd160::new()));
+    if options.blake2b512 {
+        hashers.push(SingleHasher::Blake2b512(Box::new(Blake2b512::new())));
+    }
+    if options.blake2s256 {
+        hashers.push(SingleHasher::Blake2s256(Box::new(Blake2s256::new())));
     }
     if options.blake3 {
         hashers.push(SingleHasher::Blake3(Box::new(Blake3Hasher::new())));
+    }
+    if options.md4 {
+        hashers.push(SingleHasher::Md4(Md4::new()));
+    }
+    if options.md5 {
+        hashers.push(SingleHasher::Md5(Md5::new()));
+    }
+    if options.sha1 {
+        hashers.push(SingleHasher::Sha1(Sha1::new()));
+    }
+    if options.ripemd160 {
+        hashers.push(SingleHasher::Ripemd160(Ripemd160::new()));
     }
     if options.crc1 {
         hashers.push(SingleHasher::Crc1(0));
@@ -530,6 +553,8 @@ mod tests {
             sha3256: true,
             sha3512: true,
             ripemd160: true,
+            blake2b512: true,
+            blake2s256: true,
             blake3: true,
             crc1: true,
             crc8: true,
@@ -543,6 +568,31 @@ mod tests {
     #[test]
     fn hashes_hello_correctly() {
         let results = hash_bytes(b"hello", &all_options());
+        let order: Vec<&str> = results.iter().map(|r| r.hash_type.as_str()).collect();
+        assert_eq!(
+            order,
+            vec![
+                "SHA-224",
+                "SHA-256",
+                "SHA-384",
+                "SHA-512",
+                "SHA3-256",
+                "SHA3-512",
+                "BLAKE2b-512",
+                "BLAKE2s-256",
+                "BLAKE3",
+                "MD4",
+                "MD5",
+                "SHA-1",
+                "RIPEMD-160",
+                "CRC1",
+                "CRC8",
+                "CRC16",
+                "CRC24",
+                "CRC32",
+                "XXH3-64",
+            ]
+        );
         let find = |kind: &str| {
             results
                 .iter()
@@ -581,6 +631,14 @@ mod tests {
         assert_eq!(
             find("RIPEMD-160"),
             "108f07b8382412612c048d07d13f814118445acd"
+        );
+        assert_eq!(
+            find("BLAKE2b-512"),
+            "e4cfa39a3d37be31c59609e807970799caa68a19bfaa15135f165085e01d41a65ba1e1b146aeb6bd0092b49eac214c103ccfa3a365954bbbe52f74a2b3620c94"
+        );
+        assert_eq!(
+            find("BLAKE2s-256"),
+            "19213bacc58dee6dbde3ceb9a47cbb330b3d86f8cca8997eb00be456f140ca25"
         );
         assert_eq!(
             find("BLAKE3"),
@@ -701,6 +759,22 @@ mod tests {
             Some(
                 "a69f73cca23a9ac5c8b567dc185a756e97c982164fe25859e0d1dcc1475c80a615b2123af1f5f94c11e3e9402c3ac558f500199d95b6d3e301758586281dcd26"
             )
+        );
+        assert_eq!(
+            empty_hashes
+                .iter()
+                .find(|r| r.hash_type == "BLAKE2b-512")
+                .map(|r| r.hash.as_str()),
+            Some(
+                "786a02f742015903c6c6fd852552d272912f4740e15847618a86e217f71f5419d25e1031afee585313896444934eb04b903a685b1448b755d56f701afe9be2ce"
+            )
+        );
+        assert_eq!(
+            empty_hashes
+                .iter()
+                .find(|r| r.hash_type == "BLAKE2s-256")
+                .map(|r| r.hash.as_str()),
+            Some("69217a3079908094e11121d042354a7c1f55b6482ca1a51e1b250dfd1ed0eef9")
         );
         assert_eq!(
             empty_hashes
