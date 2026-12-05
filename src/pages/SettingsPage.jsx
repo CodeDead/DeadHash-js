@@ -15,7 +15,7 @@ import {
 import { ConfirmModal } from '../components/ConfirmModal';
 import { PageHeader } from '../components/PageHeader';
 import { UpdateCheckModals } from '../components/UpdateCheckModals';
-import { CRC_ALGORITHMS, CRYPTO_ALGORITHMS } from '../constants/algorithms';
+import { CRC_ALGORITHMS, CRYPTO_ALGORITHMS, NON_CRYPTO_ALGORITHMS } from '../constants/algorithms';
 import { useUpdateCheck } from '../hooks/useUpdateCheck';
 import { LANGUAGES } from '../i18n';
 import { useHash } from '../state/hashContext';
@@ -136,6 +136,24 @@ const SettingsPage = () => {
             <Card withBorder>
               <SimpleGrid cols={{ base: 2, sm: 5 }} spacing="sm">
                 {CRC_ALGORITHMS.map(({ key, label }) => (
+                  <Checkbox
+                    key={key}
+                    checked={algorithms[key]}
+                    onChange={(e) => setAlgorithmEnabled(key, e.currentTarget.checked)}
+                    label={label}
+                  />
+                ))}
+              </SimpleGrid>
+            </Card>
+          </div>
+
+          <div>
+            <Title order={4} mb="xs">
+              {t.nonCryptographic}
+            </Title>
+            <Card withBorder>
+              <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="sm">
+                {NON_CRYPTO_ALGORITHMS.map(({ key, label }) => (
                   <Checkbox
                     key={key}
                     checked={algorithms[key]}

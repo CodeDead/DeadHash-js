@@ -23,6 +23,7 @@ export default {
   showPageHeaders: 'Показывать заголовки страниц',
   cryptography: 'Криптография',
   cyclicRedundancyCheck: 'Циклический избыточный код (CRC)',
+  nonCryptographic: 'Некриптографические',
   file: 'Файл',
   fileSubtitle: 'Вычисление хешей файлов',
   filePath: 'Путь к файлу',

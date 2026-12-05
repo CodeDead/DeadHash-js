@@ -23,6 +23,7 @@ export default {
   showPageHeaders: 'Paginakoppen weergeven',
   cryptography: 'Cryptografie',
   cyclicRedundancyCheck: 'Cyclische redundantiecontrole',
+  nonCryptographic: 'Niet-cryptografisch',
   file: 'Bestand',
   fileSubtitle: 'Bestandshashes berekenen',
   filePath: 'Bestandspad',

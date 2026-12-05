@@ -23,6 +23,7 @@ export default {
   showPageHeaders: 'Seitenüberschriften anzeigen',
   cryptography: 'Kryptographie',
   cyclicRedundancyCheck: 'Zyklische Redundanzprüfung',
+  nonCryptographic: 'Nicht-kryptographisch',
   file: 'Datei',
   fileSubtitle: 'Datei-Hashes berechnen',
   filePath: 'Dateipfad',
