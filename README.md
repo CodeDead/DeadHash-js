@@ -32,10 +32,10 @@ Built with [Tauri v2](https://v2.tauri.app/) (Rust `1.100.1`), [Vite](https://vi
 
 ## Features
 
-- Parallel multi-core native streaming hashing in Rust (with SIMD-accelerated BLAKE3, CRC32, and XXH3-64), real-time progress bar, mid-calculation cancellation, and post-calculation file size/speed stats
-- Case-insensitive hash comparison with match/mismatch banners, live hash-length hints, and disabled-algorithm warnings
+- Parallel multi-core native streaming hashing in Rust with pipelined I/O (including slice-by-16 CRC8/CRC16/CRC24, hardware-accelerated SHA-1/SHA-2, and SIMD-accelerated BLAKE3, CRC32, and XXH3-64), completed-bytes progress bar, mid-calculation cancellation for files and text, and post-calculation file size/speed stats
+- Case-insensitive hash comparison (normalizing optional `0x` prefixes and whitespace/colon separators) with match/mismatch banners, live hash-length hints, recalculate hints, and disabled-algorithm warnings
 - One-click VirusTotal lookup for calculated file hashes (using SHA-256, SHA-1, or MD5)
-- Native file picker, window drag-and-drop, one-click Copy all, uppercase/lowercase hash output toggle, and CSV/JSON/HTML/TXT export
+- Native file picker, window drag-and-drop, one-click Copy all, uppercase/lowercase hash output toggle, and atomic CSV/JSON/HTML/TXT export
 - Automatic system Light/Dark theme detection with manual override
 - Persistent navigation sidebar, optional page headers, and configurable header shortcuts for theme switching and language selection
 - Localized in 11 languages (Deutsch, English, Español, Français, Italiano, 日本語, Nederlands, Português, Русский, Türkçe, Українська)
@@ -104,7 +104,9 @@ You can also trigger the **Release** workflow manually via GitHub Actions (`work
 ```shell
 yarn lint
 yarn format:check
-cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+yarn test
+cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
+cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings -D dead_code
 cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
