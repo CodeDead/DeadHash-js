@@ -18,12 +18,23 @@ const CANDIDATE_KEYS_BY_HEX_LENGTH = {
   128: ['sha512', 'sha3512', 'blake2b512'],
 };
 
-export const analyzeCompareHash = (rawValue, enabledAlgorithms) => {
+export const normalizeCompareHash = (rawValue) => {
   const trimmed = rawValue?.trim() ?? '';
-  if (!trimmed) return null;
+  if (!trimmed) return '';
+  const withoutPrefix = trimmed.replace(/^0x/i, '');
+  const collapsed = withoutPrefix.replace(/[\s:]+/g, '');
+  if (collapsed && HEX_PATTERN.test(collapsed)) {
+    return collapsed;
+  }
+  return trimmed;
+};
 
-  const isValidHex = HEX_PATTERN.test(trimmed);
-  const keys = isValidHex ? (CANDIDATE_KEYS_BY_HEX_LENGTH[trimmed.length] ?? []) : [];
+export const analyzeCompareHash = (rawValue, enabledAlgorithms) => {
+  const normalized = normalizeCompareHash(rawValue);
+  if (!normalized) return null;
+
+  const isValidHex = HEX_PATTERN.test(normalized);
+  const keys = isValidHex ? (CANDIDATE_KEYS_BY_HEX_LENGTH[normalized.length] ?? []) : [];
   const candidates = keys.map((key) => ALGORITHMS_BY_KEY[key]).filter(Boolean);
   const disabledCandidates = enabledAlgorithms
     ? candidates.filter((alg) => !enabledAlgorithms[alg.key])
@@ -32,8 +43,8 @@ export const analyzeCompareHash = (rawValue, enabledAlgorithms) => {
     candidates.length > 0 && disabledCandidates.length === candidates.length;
 
   return {
-    trimmed,
-    length: trimmed.length,
+    trimmed: normalized,
+    length: normalized.length,
     isValidHex,
     candidates,
     disabledCandidates,

@@ -1,9 +1,9 @@
-import { useSettings } from '../state/settingsContext';
+import { useLocale } from '../state/settingsContext';
 import { AlertModal } from './AlertModal';
 import { UpdateModal } from './UpdateModal';
 
 export const UpdateCheckModals = ({ result, error, onClearResult, onClearError, onError }) => {
-  const { t } = useSettings();
+  const { t } = useLocale();
   const isUnsupportedPlatform = Boolean(result && result.platformSupported === false);
 
   return (

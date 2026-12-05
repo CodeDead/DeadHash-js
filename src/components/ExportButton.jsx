@@ -22,10 +22,11 @@ const EXPORT_FORMAT_LIST = EXPORT_FORMATS.map(({ label }) => label).join(', ');
 export const ExportButton = ({ hashes, onError }) => {
   const { t, uppercaseHashes, exportFormat, setExportFormat } = useSettings();
   const [exporting, setExporting] = useState(false);
-  const [exported, setExported] = useState(false);
+  const [exportedHashesRef, setExportedHashesRef] = useState(null);
   const exportingRef = useRef(false);
   const mountedRef = useRef(true);
   const feedbackTimerRef = useRef(null);
+  const exported = Boolean(hashes && exportedHashesRef === hashes);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -37,15 +38,23 @@ export const ExportButton = ({ hashes, onError }) => {
 
   const handleExport = async (targetFormat = exportFormat) => {
     if (!hashes?.length || exportingRef.current) return;
+    const targetHashes = hashes;
     exportingRef.current = true;
     setExporting(true);
+    setExportedHashesRef(null);
+    if (feedbackTimerRef.current) {
+      clearTimeout(feedbackTimerRef.current);
+      feedbackTimerRef.current = null;
+    }
     try {
-      const saved = await exportHashes(targetFormat, formatHashesCase(hashes, uppercaseHashes));
+      const saved = await exportHashes(
+        targetFormat,
+        formatHashesCase(targetHashes, uppercaseHashes),
+      );
       if (saved && mountedRef.current) {
-        setExported(true);
-        if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
+        setExportedHashesRef(targetHashes);
         feedbackTimerRef.current = setTimeout(() => {
-          if (mountedRef.current) setExported(false);
+          if (mountedRef.current) setExportedHashesRef(null);
         }, 1500);
       }
     } catch (error) {

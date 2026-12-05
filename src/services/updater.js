@@ -79,8 +79,14 @@ export const isNewerVersion = (current, remote) => {
   return comparePrerelease(curr.prerelease, next.prerelease) > 0;
 };
 
-const pickPreferredEntry = (entries) =>
-  entries.find((entry) => !entry.portable) ?? entries[0] ?? null;
+const hasValidUrls = (entry) =>
+  Boolean(sanitizeHttpUrl(entry?.downloadUrl) || sanitizeHttpUrl(entry?.infoUrl));
+
+const pickPreferredEntry = (entries) => {
+  const validEntries = entries.filter(hasValidUrls);
+  const pool = validEntries.length > 0 ? validEntries : entries;
+  return pool.find((entry) => !entry.portable) ?? pool[0] ?? null;
+};
 
 export const findMatchingPlatform = (platforms, platformName, platformArch) => {
   if (!Array.isArray(platforms)) return null;
@@ -96,7 +102,8 @@ export const findMatchingPlatform = (platforms, platformName, platformArch) => {
         .trim()
         .toLowerCase() === targetName && normalizeArch(entry?.arch) === targetArch,
   );
-  if (exactMatches.length > 0) return pickPreferredEntry(exactMatches);
+  const exactPreferred = pickPreferredEntry(exactMatches);
+  if (exactPreferred && hasValidUrls(exactPreferred)) return exactPreferred;
 
   const universalMatches = platforms.filter((entry) => {
     const name = String(entry?.name ?? '')
@@ -107,7 +114,10 @@ export const findMatchingPlatform = (platforms, platformName, platformArch) => {
       .toLowerCase();
     return name === targetName && (arch === 'universal' || arch === '*');
   });
-  return pickPreferredEntry(universalMatches);
+  const universalPreferred = pickPreferredEntry(universalMatches);
+  if (universalPreferred && hasValidUrls(universalPreferred)) return universalPreferred;
+
+  return exactPreferred ?? universalPreferred ?? null;
 };
 
 const safeRead = (fn) => {
@@ -131,15 +141,42 @@ export const sanitizeHttpUrl = (value) => {
 };
 
 const createRequestSignal = (externalSignal) => {
-  const timeoutSignal =
-    typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
-      ? AbortSignal.timeout(UPDATE_TIMEOUT_MS)
-      : undefined;
-
-  if (externalSignal && timeoutSignal && typeof AbortSignal.any === 'function') {
-    return AbortSignal.any([externalSignal, timeoutSignal]);
+  if (
+    typeof AbortSignal !== 'undefined' &&
+    typeof AbortSignal.timeout === 'function' &&
+    (!externalSignal || typeof AbortSignal.any === 'function')
+  ) {
+    const timeoutSignal = AbortSignal.timeout(UPDATE_TIMEOUT_MS);
+    const signal = externalSignal
+      ? AbortSignal.any([externalSignal, timeoutSignal])
+      : timeoutSignal;
+    return { signal, cleanup: () => {} };
   }
-  return externalSignal ?? timeoutSignal;
+
+  if (typeof AbortController === 'undefined') {
+    return { signal: externalSignal, cleanup: () => {} };
+  }
+
+  const controller = new AbortController();
+  const onExternalAbort = () => controller.abort(externalSignal?.reason);
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort(externalSignal.reason);
+      return { signal: controller.signal, cleanup: () => {} };
+    }
+    externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+  }
+
+  const timerId = setTimeout(() => {
+    controller.abort(new DOMException('The operation timed out.', 'TimeoutError'));
+  }, UPDATE_TIMEOUT_MS);
+
+  const cleanup = () => {
+    clearTimeout(timerId);
+    externalSignal?.removeEventListener('abort', onExternalAbort);
+  };
+
+  return { signal: controller.signal, cleanup };
 };
 
 export const checkForAppUpdates = async ({
@@ -149,64 +186,68 @@ export const checkForAppUpdates = async ({
   fetchImpl = fetch,
   signal: externalSignal,
 } = {}) => {
-  const signal = createRequestSignal(externalSignal);
+  const { signal, cleanup } = createRequestSignal(externalSignal);
 
-  const [currentVersion, response] = await Promise.all([
-    Promise.resolve()
-      .then(() => getVersion())
-      .catch(() => FALLBACK_APP_VERSION),
-    fetchImpl(VERSION_URL, signal ? { signal } : undefined),
-  ]);
+  try {
+    const [currentVersion, response] = await Promise.all([
+      Promise.resolve()
+        .then(() => getVersion())
+        .catch(() => FALLBACK_APP_VERSION),
+      fetchImpl(VERSION_URL, signal ? { signal } : undefined),
+    ]);
 
-  if (!response.ok) {
-    throw new Error(response.statusText || `HTTP ${response.status}`);
-  }
+    if (!response.ok) {
+      throw new Error(response.statusText || `HTTP ${response.status}`);
+    }
 
-  const data = await response.json();
-  const remoteVersion = String(data?.semver ?? '').trim();
+    const data = await response.json();
+    const remoteVersion = String(data?.semver ?? '').trim();
 
-  if (!remoteVersion || !isNewerVersion(currentVersion, remoteVersion)) {
+    if (!remoteVersion || !isNewerVersion(currentVersion, remoteVersion)) {
+      return {
+        updateAvailable: false,
+        platformSupported: true,
+        downloadUrl: null,
+        infoUrl: null,
+        version: remoteVersion || currentVersion,
+      };
+    }
+
+    const platformName = safeRead(getPlatform);
+    const platformArch = safeRead(getArch);
+    const platformInfo = findMatchingPlatform(data?.platforms, platformName, platformArch);
+
+    if (!platformInfo) {
+      return {
+        updateAvailable: false,
+        platformSupported: false,
+        downloadUrl: null,
+        infoUrl: null,
+        version: remoteVersion,
+      };
+    }
+
+    const downloadUrl = sanitizeHttpUrl(platformInfo.downloadUrl);
+    const infoUrl = sanitizeHttpUrl(platformInfo.infoUrl);
+
+    if (!downloadUrl && !infoUrl) {
+      return {
+        updateAvailable: false,
+        platformSupported: false,
+        downloadUrl: null,
+        infoUrl: null,
+        version: remoteVersion,
+      };
+    }
+
     return {
-      updateAvailable: false,
+      updateAvailable: true,
       platformSupported: true,
-      downloadUrl: null,
-      infoUrl: null,
-      version: remoteVersion || currentVersion,
-    };
-  }
-
-  const platformName = safeRead(getPlatform);
-  const platformArch = safeRead(getArch);
-  const platformInfo = findMatchingPlatform(data?.platforms, platformName, platformArch);
-
-  if (!platformInfo) {
-    return {
-      updateAvailable: false,
-      platformSupported: false,
-      downloadUrl: null,
-      infoUrl: null,
+      downloadUrl,
+      infoUrl,
       version: remoteVersion,
     };
+  } finally {
+    cleanup();
   }
-
-  const downloadUrl = sanitizeHttpUrl(platformInfo.downloadUrl);
-  const infoUrl = sanitizeHttpUrl(platformInfo.infoUrl);
-
-  if (!downloadUrl && !infoUrl) {
-    return {
-      updateAvailable: false,
-      platformSupported: false,
-      downloadUrl: null,
-      infoUrl: null,
-      version: remoteVersion,
-    };
-  }
-
-  return {
-    updateAvailable: true,
-    platformSupported: true,
-    downloadUrl,
-    infoUrl,
-    version: remoteVersion,
-  };
 };

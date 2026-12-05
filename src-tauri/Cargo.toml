@@ -36,6 +36,9 @@ blake2 = "0.11.0"
 blake3 = "1.8.9"
 twox-hash = { version = "2.1.5", default-features = false, features = ["std", "xxhash3_64"] }
 
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+libc = "0.2"
+
 [profile.dev.package.md4]
 opt-level = 3
 

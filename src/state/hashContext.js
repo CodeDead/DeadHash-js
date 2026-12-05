@@ -1,16 +1,10 @@
 import { createContext, useContext } from 'react';
 
-export const HashContext = createContext(null);
 export const HashActionsContext = createContext(null);
 export const HashAlgorithmsContext = createContext(null);
-
-export const useHash = () => {
-  const context = useContext(HashContext);
-  if (!context) {
-    throw new Error('useHash must be used within HashProvider');
-  }
-  return context;
-};
+export const HashFileContext = createContext(null);
+export const HashFileProgressContext = createContext(null);
+export const HashTextContext = createContext(null);
 
 export const useHashActions = () => {
   const context = useContext(HashActionsContext);
@@ -24,6 +18,24 @@ export const useHashAlgorithms = () => {
   const context = useContext(HashAlgorithmsContext);
   if (!context) {
     throw new Error('useHashAlgorithms must be used within HashProvider');
+  }
+  return context;
+};
+
+export const useHashFile = () => {
+  const context = useContext(HashFileContext);
+  if (!context) {
+    throw new Error('useHashFile must be used within HashProvider');
+  }
+  return context;
+};
+
+export const useHashFileProgress = () => useContext(HashFileProgressContext);
+
+export const useHashText = () => {
+  const context = useContext(HashTextContext);
+  if (!context) {
+    throw new Error('useHashText must be used within HashProvider');
   }
   return context;
 };

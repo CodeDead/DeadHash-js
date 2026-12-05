@@ -16,22 +16,16 @@ import { ContextMenuArea } from '../components/ContextMenuArea';
 import { ExportButton } from '../components/ExportButton';
 import { HashResultList } from '../components/HashResultList';
 import { PageHeader } from '../components/PageHeader';
-import { useHash } from '../state/hashContext';
-import { useSettings } from '../state/settingsContext';
+import { useHashActions, useHashAlgorithms, useHashText } from '../state/hashContext';
+import { useLocale } from '../state/settingsContext';
 import { copyFromInputOrValue, mergePastedText, readClipboardText } from '../utils/clipboard';
 
 const TextHashPage = () => {
-  const { t } = useSettings();
-  const {
-    hasEnabledAlgorithms,
-    text,
-    setTextInput,
-    setTextComparing,
-    setTextCompareHash,
-    setTextError,
-    clearText,
-    runTextCalculation,
-  } = useHash();
+  const { t } = useLocale();
+  const { hasEnabledAlgorithms } = useHashAlgorithms();
+  const { text, runTextCalculation } = useHashText();
+  const { setTextInput, setTextComparing, setTextCompareHash, setTextError, clearText } =
+    useHashActions();
   const textareaRef = useRef(null);
   const loadingRef = useRef(text.loading);
   const mountedRef = useRef(true);
@@ -87,7 +81,7 @@ const TextHashPage = () => {
           <Card withBorder>
             <Stack gap="md">
               <ContextMenuArea
-                onCopy={handleCopyText}
+                onCopy={text.input ? handleCopyText : undefined}
                 onPaste={text.loading ? undefined : handlePasteText}
               >
                 <Textarea

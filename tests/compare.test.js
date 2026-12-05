@@ -50,3 +50,24 @@ test('evaluateComparison matches case-insensitively and flags disabled vs uncalc
     ['crc16'],
   );
 });
+
+test('analyzeCompareHash and evaluateComparison normalize 0x prefixes and whitespace/colon separators', () => {
+  const hashes = [{ type: 'CRC32', hash: 'cbf43926' }];
+
+  const prefixed = evaluateComparison(hashes, '0xCBF43926', DEFAULT_ALGORITHM_OPTIONS);
+  assert.equal(prefixed.matched, true);
+  assert.deepEqual(prefixed.matchedTypes, ['CRC32']);
+
+  const colonSeparated = evaluateComparison(hashes, 'cb:f4:39:26', DEFAULT_ALGORITHM_OPTIONS);
+  assert.equal(colonSeparated.matched, true);
+
+  const spaced = evaluateComparison(hashes, 'cb f4 39 26', DEFAULT_ALGORITHM_OPTIONS);
+  assert.equal(spaced.matched, true);
+
+  // Hyphenated UUIDs should not be collapsed into valid MD5 hashes
+  assert.equal(
+    analyzeCompareHash('550e8400-e29b-41d4-a716-446655440000', DEFAULT_ALGORITHM_OPTIONS)
+      .isValidHex,
+    false,
+  );
+});

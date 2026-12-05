@@ -7,7 +7,6 @@
   "permissions": [
     "core:default",
     "dialog:allow-open",
-    "dialog:allow-save",
     "opener:default",
     "os:default"
   ]

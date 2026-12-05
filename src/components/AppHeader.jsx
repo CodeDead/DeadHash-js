@@ -19,7 +19,7 @@ import { useSettings } from '../state/settingsContext';
 export const AppHeader = ({ navOpened, onToggleNav }) => {
   const { locale, setLocale, showHeaderThemeButton, showHeaderLanguageButton, t } = useSettings();
   const { setColorScheme } = useMantineColorScheme();
-  const computedColorScheme = useComputedColorScheme('light', { getInitialValueInEffect: true });
+  const computedColorScheme = useComputedColorScheme('light');
 
   const toggleColorScheme = () => {
     setColorScheme(computedColorScheme === 'dark' ? 'light' : 'dark');

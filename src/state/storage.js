@@ -1,24 +1,34 @@
-export const readStoredBoolean = (key, defaultValue) => {
+const getDefaultStorage = () => globalThis.localStorage;
+
+export const readStoredBoolean = (key, defaultValue, storage = getDefaultStorage()) => {
   try {
-    const raw = localStorage.getItem(key);
-    if (raw === null) return defaultValue;
+    const raw = storage?.getItem(key);
+    if (raw === null || raw === undefined) return defaultValue;
     return raw === 'true';
   } catch {
     return defaultValue;
   }
 };
 
-export const writeStoredValue = (key, value) => {
+export const writeStoredValue = (key, value, storage = getDefaultStorage()) => {
   try {
-    localStorage.setItem(key, String(value));
+    storage?.setItem(key, String(value));
   } catch {
     // Ignore storage quota or privacy-mode errors
   }
 };
 
-export const readStoredString = (key, defaultValue) => {
+export const removeStoredValue = (key, storage = getDefaultStorage()) => {
   try {
-    return localStorage.getItem(key) ?? defaultValue;
+    storage?.removeItem(key);
+  } catch {
+    // Ignore storage quota or privacy-mode errors
+  }
+};
+
+export const readStoredString = (key, defaultValue, storage = getDefaultStorage()) => {
+  try {
+    return storage?.getItem(key) ?? defaultValue;
   } catch {
     return defaultValue;
   }

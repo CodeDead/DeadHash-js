@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { Divider, NavLink, Stack } from '@mantine/core';
 import IconFile from '@tabler/icons-react/icons/IconFile';
@@ -7,17 +8,19 @@ import IconInfoCircle from '@tabler/icons-react/icons/IconInfoCircle';
 import IconKey from '@tabler/icons-react/icons/IconKey';
 import IconSettings from '@tabler/icons-react/icons/IconSettings';
 import { openHelpDocumentation } from '../services/tauri';
-import { useSettings } from '../state/settingsContext';
+import { useLocale } from '../state/settingsContext';
 
 export const AppNavbar = ({ onNavigate, onError }) => {
-  const { t } = useSettings();
+  const { t } = useLocale();
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  const openingHelpRef = useRef(false);
 
   const isFileRoute = pathname === '/' || pathname === '/file';
 
   const goTo = (path) => {
     onNavigate?.();
+    if (path === '/file' && isFileRoute) return;
     if (pathname !== path) {
       navigate(path);
     }
@@ -25,9 +28,15 @@ export const AppNavbar = ({ onNavigate, onError }) => {
 
   const openHelp = () => {
     onNavigate?.();
-    openHelpDocumentation().catch((error) => {
-      onError?.(String(error));
-    });
+    if (openingHelpRef.current) return;
+    openingHelpRef.current = true;
+    openHelpDocumentation()
+      .catch((error) => {
+        onError?.(String(error));
+      })
+      .finally(() => {
+        openingHelpRef.current = false;
+      });
   };
 
   return (

@@ -26,7 +26,7 @@ export class ErrorBoundary extends Component {
               <Text size="sm" c="dimmed" style={{ overflowWrap: 'anywhere' }}>
                 {String(this.state.error)}
               </Text>
-              <Button onClick={this.handleReload}>Reload</Button>
+              <Button onClick={this.handleReload}>{this.props.reloadLabel ?? 'Reload'}</Button>
             </Stack>
           </Card>
         </Center>

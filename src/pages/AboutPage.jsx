@@ -1,20 +1,23 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button, Card, Container, SimpleGrid, Stack, Text } from '@mantine/core';
 import { AlertModal } from '../components/AlertModal';
 import { PageHeader } from '../components/PageHeader';
 import { FALLBACK_APP_VERSION } from '../constants/version';
 import { getAppVersion, openExternalUrl } from '../services/tauri';
-import { useSettings } from '../state/settingsContext';
+import { useLocale } from '../state/settingsContext';
 
 const LICENSE_URL = 'https://codedead.com/Software/DeadHash/gpl.pdf';
 const WEBSITE_URL = 'https://codedead.com';
 
 const AboutPage = () => {
-  const { t } = useSettings();
+  const { t } = useLocale();
   const [appVersion, setAppVersion] = useState(FALLBACK_APP_VERSION);
   const [error, setError] = useState(null);
+  const openingRef = useRef(false);
+  const mountedRef = useRef(true);
 
   useEffect(() => {
+    mountedRef.current = true;
     let active = true;
     getAppVersion()
       .then((version) => {
@@ -25,14 +28,19 @@ const AboutPage = () => {
       });
     return () => {
       active = false;
+      mountedRef.current = false;
     };
   }, []);
 
   const handleOpenUrl = async (url) => {
+    if (openingRef.current) return;
+    openingRef.current = true;
     try {
       await openExternalUrl(url);
     } catch (err) {
-      setError(String(err));
+      if (mountedRef.current) setError(String(err));
+    } finally {
+      openingRef.current = false;
     }
   };
 

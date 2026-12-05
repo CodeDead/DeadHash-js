@@ -1,8 +1,8 @@
 import { Button, Group, Modal, Text } from '@mantine/core';
-import { useSettings } from '../state/settingsContext';
+import { useLocale } from '../state/settingsContext';
 
 export const ConfirmModal = ({ opened, title, message, onConfirm, onClose }) => {
-  const { t } = useSettings();
+  const { t } = useLocale();
 
   const handleConfirm = () => {
     onConfirm?.();
