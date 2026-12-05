@@ -116,7 +116,7 @@ const SettingsPage = () => {
               {t.cryptography}
             </Title>
             <Card withBorder>
-              <SimpleGrid cols={{ base: 2, sm: 4 }} spacing="sm">
+              <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="sm">
                 {CRYPTO_ALGORITHMS.map(({ key, label }) => (
                   <Checkbox
                     key={key}

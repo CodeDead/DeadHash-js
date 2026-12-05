@@ -7,6 +7,7 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use blake3::Hasher as Blake3Hasher;
 use crc::{CRC_8_SMBUS, CRC_16_ARC, CRC_24_OPENPGP, Crc};
 use crc32fast::Hasher as Crc32Hasher;
 use digest::Digest;
@@ -76,6 +77,8 @@ pub struct HashOptions {
     #[serde(default)]
     pub ripemd160: bool,
     #[serde(default)]
+    pub blake3: bool,
+    #[serde(default)]
     pub crc1: bool,
     #[serde(default)]
     pub crc8: bool,
@@ -118,6 +121,7 @@ enum SingleHasher {
     Sha384(Sha384),
     Sha512(Sha512),
     Ripemd160(Ripemd160),
+    Blake3(Box<Blake3Hasher>),
     Crc1(u8),
     Crc8(crc::Digest<'static, u8>),
     Crc16(crc::Digest<'static, u16>),
@@ -136,6 +140,9 @@ impl SingleHasher {
             Self::Sha384(h) => h.update(data),
             Self::Sha512(h) => h.update(data),
             Self::Ripemd160(h) => h.update(data),
+            Self::Blake3(h) => {
+                h.update(data);
+            }
             Self::Crc1(acc) => {
                 *acc = data.iter().fold(*acc, |sum, &b| sum.wrapping_add(b));
             }
@@ -180,6 +187,10 @@ impl SingleHasher {
                 hash_type: "RIPEMD-160".into(),
                 hash: encode_hex(&h.finalize()),
             },
+            Self::Blake3(h) => HashResult {
+                hash_type: "BLAKE3".into(),
+                hash: encode_hex(h.finalize().as_bytes()),
+            },
             Self::Crc1(val) => HashResult {
                 hash_type: "CRC1".into(),
                 hash: format!("{val:x}"),
@@ -205,7 +216,7 @@ impl SingleHasher {
 }
 
 fn build_hashers(options: &HashOptions) -> Vec<SingleHasher> {
-    let mut hashers = Vec::with_capacity(13);
+    let mut hashers = Vec::with_capacity(14);
     if options.md4 {
         hashers.push(SingleHasher::Md4(Md4::new()));
     }
@@ -229,6 +240,9 @@ fn build_hashers(options: &HashOptions) -> Vec<SingleHasher> {
     }
     if options.ripemd160 {
         hashers.push(SingleHasher::Ripemd160(Ripemd160::new()));
+    }
+    if options.blake3 {
+        hashers.push(SingleHasher::Blake3(Box::new(Blake3Hasher::new())));
     }
     if options.crc1 {
         hashers.push(SingleHasher::Crc1(0));
@@ -478,6 +492,7 @@ mod tests {
             sha384: true,
             sha512: true,
             ripemd160: true,
+            blake3: true,
             crc1: true,
             crc8: true,
             crc16: true,
@@ -519,6 +534,10 @@ mod tests {
         assert_eq!(
             find("RIPEMD-160"),
             "108f07b8382412612c048d07d13f814118445acd"
+        );
+        assert_eq!(
+            find("BLAKE3"),
+            "ea8f163db38682925e4491c5e58d4bb3506ef8c14eb78a86e908c5624a67200f"
         );
         assert_eq!(find("CRC1"), "14");
         assert_eq!(find("CRC8"), "92");
@@ -618,10 +637,18 @@ mod tests {
             hash_file_with_progress(&path, &all_options(), &cancel, |p| updates.push(p)).unwrap();
         let _ = std::fs::remove_file(&path);
 
+        let empty_hashes = hash_bytes(b"", &all_options());
+        assert_eq!(
+            empty_hashes
+                .iter()
+                .find(|r| r.hash_type == "BLAKE3")
+                .map(|r| r.hash.as_str()),
+            Some("af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262")
+        );
         assert_eq!(
             outcome,
             FileHashOutcome::Completed {
-                hashes: hash_bytes(b"", &all_options()),
+                hashes: empty_hashes,
             }
         );
         for update in &updates {
