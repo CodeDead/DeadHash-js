@@ -118,6 +118,18 @@ const safeRead = (fn) => {
   }
 };
 
+export const sanitizeHttpUrl = (value) => {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.href : null;
+  } catch {
+    return null;
+  }
+};
+
 export const checkForAppUpdates = async ({
   getVersion = getAppVersion,
   getPlatform = getPlatformName,
@@ -170,8 +182,8 @@ export const checkForAppUpdates = async ({
   return {
     updateAvailable: true,
     platformSupported: true,
-    downloadUrl: platformInfo.downloadUrl ?? null,
-    infoUrl: platformInfo.infoUrl ?? null,
+    downloadUrl: sanitizeHttpUrl(platformInfo.downloadUrl),
+    infoUrl: sanitizeHttpUrl(platformInfo.infoUrl),
     version: remoteVersion,
   };
 };

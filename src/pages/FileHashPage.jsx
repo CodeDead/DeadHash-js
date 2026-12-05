@@ -113,7 +113,12 @@ const FileHashPage = () => {
                   </Text>
                 </Group>
               </Stack>
-              <Button variant="default" onClick={cancelFileCalculation}>
+              <Button
+                variant="default"
+                disabled={file.cancelling}
+                loading={file.cancelling}
+                onClick={cancelFileCalculation}
+              >
                 {t.cancel}
               </Button>
             </Group>

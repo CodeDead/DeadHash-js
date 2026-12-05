@@ -23,7 +23,7 @@ export const HashResultCard = ({ hashType, hash, compareHash }) => {
               <IconCheck size={14} />
             </ThemeIcon>
           ) : null}
-          <Tooltip label={t.copy} withArrow>
+          <Tooltip label={clipboard.copied ? t.copied : t.copy} withArrow>
             <ActionIcon
               variant="subtle"
               size="sm"

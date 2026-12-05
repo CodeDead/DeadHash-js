@@ -5,6 +5,7 @@ import {
   findMatchingPlatform,
   isNewerVersion,
   normalizeArch,
+  sanitizeHttpUrl,
 } from '../src/services/updater.js';
 
 test('isNewerVersion follows SemVer precedence including prereleases', () => {
@@ -94,4 +95,37 @@ test('checkForAppUpdates handles platform lookup errors gracefully outside Tauri
 
   assert.equal(res.updateAvailable, false);
   assert.equal(res.platformSupported, false);
+});
+
+test('sanitizeHttpUrl accepts http/https URLs and rejects unsafe or invalid schemes', async () => {
+  assert.equal(sanitizeHttpUrl('https://codedead.com/download'), 'https://codedead.com/download');
+  assert.equal(sanitizeHttpUrl('http://example.com/file'), 'http://example.com/file');
+  assert.equal(sanitizeHttpUrl('mailto:admin@codedead.com'), null);
+  assert.equal(sanitizeHttpUrl('javascript:alert(1)'), null);
+  assert.equal(sanitizeHttpUrl('not a url'), null);
+  assert.equal(sanitizeHttpUrl(''), null);
+
+  const res = await checkForAppUpdates({
+    getVersion: async () => '2.0.0',
+    getPlatform: () => 'linux',
+    getArch: () => 'x86_64',
+    fetchImpl: async () => ({
+      ok: true,
+      json: async () => ({
+        semver: '3.0.0',
+        platforms: [
+          {
+            name: 'linux',
+            arch: 'x64',
+            downloadUrl: 'https://codedead.com/dl',
+            infoUrl: 'mailto:evil@example.com',
+          },
+        ],
+      }),
+    }),
+  });
+
+  assert.equal(res.updateAvailable, true);
+  assert.equal(res.downloadUrl, 'https://codedead.com/dl');
+  assert.equal(res.infoUrl, null);
 });

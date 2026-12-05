@@ -44,6 +44,7 @@ jobs:
           yarn install --immutable
           yarn format:check
           yarn lint
+          yarn test
           yarn build
 
       - name: Install Rust toolchain
