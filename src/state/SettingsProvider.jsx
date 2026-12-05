@@ -3,6 +3,8 @@ import { DEFAULT_LOCALE, getMessages, isValidLocale, migrateLegacyLocaleIndex } 
 import { SettingsContext } from './settingsContext';
 import { readStoredBoolean, readStoredString, writeStoredValue } from './storage';
 
+const VALID_EXPORT_FORMATS = new Set(['csv', 'json', 'html', 'txt']);
+
 const DEFAULTS = {
   locale: DEFAULT_LOCALE,
   autoUpdate: true,
@@ -11,6 +13,7 @@ const DEFAULTS = {
   showHeaderLanguageButton: true,
   showPageHeaders: true,
   uppercaseHashes: false,
+  exportFormat: 'csv',
 };
 
 const loadInitialLocale = () => {
@@ -21,6 +24,11 @@ const loadInitialLocale = () => {
   if (legacyIndex !== '') return migrateLegacyLocaleIndex(legacyIndex);
 
   return DEFAULTS.locale;
+};
+
+const loadInitialExportFormat = () => {
+  const stored = readStoredString('exportFormat', DEFAULTS.exportFormat);
+  return VALID_EXPORT_FORMATS.has(stored) ? stored : DEFAULTS.exportFormat;
 };
 
 const loadInitialSettings = () => ({
@@ -34,6 +42,7 @@ const loadInitialSettings = () => ({
   ),
   showPageHeaders: readStoredBoolean('showPageHeaders', DEFAULTS.showPageHeaders),
   uppercaseHashes: readStoredBoolean('uppercaseHashes', DEFAULTS.uppercaseHashes),
+  exportFormat: loadInitialExportFormat(),
 });
 
 export const SettingsProvider = ({ children }) => {
@@ -68,6 +77,9 @@ export const SettingsProvider = ({ children }) => {
       setShowHeaderLanguageButton: (enabled) => updateSetting('showHeaderLanguageButton', enabled),
       setShowPageHeaders: (enabled) => updateSetting('showPageHeaders', enabled),
       setUppercaseHashes: (enabled) => updateSetting('uppercaseHashes', enabled),
+      setExportFormat: (format) => {
+        if (VALID_EXPORT_FORMATS.has(format)) updateSetting('exportFormat', format);
+      },
       resetSettings,
     }),
     [settings, t, updateSetting, resetSettings],

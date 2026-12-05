@@ -121,7 +121,7 @@ const TextHashPage = () => {
             {text.loading ? (
               <Loader size="sm" />
             ) : (
-              <Button disabled={!hasEnabledAlgorithms || text.loading} onClick={runTextCalculation}>
+              <Button disabled={!hasEnabledAlgorithms} onClick={runTextCalculation}>
                 {t.calculate}
               </Button>
             )}

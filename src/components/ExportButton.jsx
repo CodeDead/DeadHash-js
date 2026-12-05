@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button, Menu } from '@mantine/core';
 import {
   IconBraces,
@@ -10,7 +10,6 @@ import {
 } from '@tabler/icons-react';
 import { exportHashes } from '../services/tauri';
 import { useSettings } from '../state/settingsContext';
-import { readStoredString, writeStoredValue } from '../state/storage';
 import { formatHashesCase } from '../utils/format';
 
 const EXPORT_FORMATS = [
@@ -20,43 +19,42 @@ const EXPORT_FORMATS = [
   { id: 'txt', label: 'TXT', icon: IconFileText },
 ];
 
-const VALID_FORMAT_IDS = new Set(EXPORT_FORMATS.map(({ id }) => id));
-
-const loadInitialFormat = () => {
-  const stored = readStoredString('exportFormat', 'csv');
-  return VALID_FORMAT_IDS.has(stored) ? stored : 'csv';
-};
-
 export const ExportButton = ({ hashes, onError }) => {
-  const { t, uppercaseHashes } = useSettings();
-  const [format, setFormat] = useState(loadInitialFormat);
+  const { t, uppercaseHashes, exportFormat, setExportFormat } = useSettings();
   const [exporting, setExporting] = useState(false);
   const exportingRef = useRef(false);
+  const mountedRef = useRef(true);
 
-  const handleExport = async (targetFormat = format) => {
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const handleExport = async (targetFormat = exportFormat) => {
     if (!hashes?.length || exportingRef.current) return;
     exportingRef.current = true;
     setExporting(true);
     try {
       await exportHashes(targetFormat, formatHashesCase(hashes, uppercaseHashes));
     } catch (error) {
-      onError?.(String(error));
+      if (mountedRef.current) onError?.(String(error));
     } finally {
       exportingRef.current = false;
-      setExporting(false);
+      if (mountedRef.current) setExporting(false);
     }
   };
 
   const handleSelectFormat = (nextFormat) => {
-    setFormat(nextFormat);
-    writeStoredValue('exportFormat', nextFormat);
+    setExportFormat(nextFormat);
     handleExport(nextFormat);
   };
 
   return (
     <Button.Group>
-      <Button disabled={exporting} loading={exporting} onClick={() => handleExport(format)}>
-        {t.export} ({format.toUpperCase()})
+      <Button disabled={exporting} loading={exporting} onClick={() => handleExport(exportFormat)}>
+        {t.export} ({exportFormat.toUpperCase()})
       </Button>
       <Menu shadow="md" position="bottom-end">
         <Menu.Target>
@@ -69,7 +67,7 @@ export const ExportButton = ({ hashes, onError }) => {
             <Menu.Item
               key={id}
               leftSection={<Icon size={16} />}
-              rightSection={format === id ? <IconCheck size={14} /> : null}
+              rightSection={exportFormat === id ? <IconCheck size={14} /> : null}
               onClick={() => handleSelectFormat(id)}
             >
               {label}

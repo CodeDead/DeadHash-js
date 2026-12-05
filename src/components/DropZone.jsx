@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Box, Center, Overlay, Paper, Stack, Text } from '@mantine/core';
 import { IconFileUpload } from '@tabler/icons-react';
@@ -9,6 +9,15 @@ export const DropZone = ({ children, onDrop, enabled, reRoute }) => {
   const { t } = useSettings();
   const navigate = useNavigate();
   const [dragging, setDragging] = useState(false);
+  const onDropRef = useRef(onDrop);
+  const reRouteRef = useRef(reRoute);
+  const navigateRef = useRef(navigate);
+
+  useEffect(() => {
+    onDropRef.current = onDrop;
+    reRouteRef.current = reRoute;
+    navigateRef.current = navigate;
+  }, [onDrop, reRoute, navigate]);
 
   useEffect(() => {
     if (!enabled) return undefined;
@@ -25,8 +34,8 @@ export const DropZone = ({ children, onDrop, enabled, reRoute }) => {
       } else if (type === 'drop') {
         setDragging(false);
         if (paths?.length > 0) {
-          onDrop?.(paths[0]);
-          if (reRoute) navigate(reRoute);
+          onDropRef.current?.(paths[0]);
+          if (reRouteRef.current) navigateRef.current(reRouteRef.current);
         }
       } else {
         setDragging(false);
@@ -48,7 +57,7 @@ export const DropZone = ({ children, onDrop, enabled, reRoute }) => {
       setDragging(false);
       unlisten?.();
     };
-  }, [enabled, onDrop, reRoute, navigate]);
+  }, [enabled]);
 
   return (
     <Box pos="relative" mih="100vh">

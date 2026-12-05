@@ -154,6 +154,28 @@ enum SingleHasher {
 }
 
 impl SingleHasher {
+    fn relative_cost(&self) -> u32 {
+        match self {
+            Self::Sha3_512(_) => 6,
+            Self::Ripemd160(_) => 5,
+            Self::Sha3_256(_) => 4,
+            Self::Sha224(_) | Self::Sha256(_) | Self::Crc8(_) | Self::Crc16(_) | Self::Crc24(_) => {
+                3
+            }
+            Self::Sha384(_)
+            | Self::Sha512(_)
+            | Self::Sha1(_)
+            | Self::Md5(_)
+            | Self::Blake2s256(_) => 2,
+            Self::Md4(_)
+            | Self::Blake2b512(_)
+            | Self::Blake3(_)
+            | Self::Crc1(_)
+            | Self::Crc32(_)
+            | Self::Xxh3_64(_) => 1,
+        }
+    }
+
     fn update(&mut self, data: &[u8]) {
         match self {
             Self::Md4(h) => h.update(data),
@@ -381,16 +403,15 @@ where
         }
     }
 
-    let final_total = total_bytes.max(bytes_processed);
     on_progress(HashProgress {
         bytes_processed,
-        total_bytes: final_total,
+        total_bytes: bytes_processed,
         percentage: 100.0,
     });
 
     Ok(Some((
         hashers.into_iter().map(SingleHasher::finalize).collect(),
-        final_total,
+        bytes_processed,
     )))
 }
 
@@ -411,10 +432,25 @@ where
         .min(total_hashers)
         .max(1);
 
+    let mut indexed: Vec<(usize, SingleHasher)> = hashers.into_iter().enumerate().collect();
+    indexed.sort_by(|(idx_a, a), (idx_b, b)| {
+        b.relative_cost()
+            .cmp(&a.relative_cost())
+            .then_with(|| idx_a.cmp(idx_b))
+    });
+
     let mut buckets: Vec<Vec<(usize, SingleHasher)>> =
         (0..worker_count).map(|_| Vec::new()).collect();
-    for (index, hasher) in hashers.into_iter().enumerate() {
-        buckets[index % worker_count].push((index, hasher));
+    let mut bucket_loads = vec![0u32; worker_count];
+    for (index, hasher) in indexed {
+        let target = bucket_loads
+            .iter()
+            .enumerate()
+            .min_by_key(|&(_, load)| load)
+            .map(|(idx, _)| idx)
+            .unwrap_or(0);
+        bucket_loads[target] += hasher.relative_cost();
+        buckets[target].push((index, hasher));
     }
 
     let read_aborted = AtomicBool::new(false);
@@ -429,12 +465,12 @@ where
             senders.push(tx);
             handles.push(scope.spawn(move || {
                 while let Ok(chunk) = rx.recv() {
-                    if cancel_flag.load(Ordering::Relaxed)
-                        || read_aborted_ref.load(Ordering::Relaxed)
-                    {
-                        return None;
-                    }
                     for (_, hasher) in &mut bucket {
+                        if cancel_flag.load(Ordering::Relaxed)
+                            || read_aborted_ref.load(Ordering::Relaxed)
+                        {
+                            return None;
+                        }
                         hasher.update(&chunk);
                     }
                 }
@@ -523,14 +559,13 @@ where
 
         let hashes: Vec<HashResult> = indexed_hashes.into_iter().flatten().collect();
 
-        let final_total = total_bytes.max(bytes_processed);
         on_progress(HashProgress {
             bytes_processed,
-            total_bytes: final_total,
+            total_bytes: bytes_processed,
             percentage: 100.0,
         });
 
-        Ok(Some((hashes, final_total)))
+        Ok(Some((hashes, bytes_processed)))
     })
 }
 
@@ -907,6 +942,27 @@ mod tests {
 
         let cancel = AtomicBool::new(true);
         let outcome = hash_file_with_progress(&path, &all_options(), &cancel, |_| {}).unwrap();
+        let _ = std::fs::remove_file(&path);
+
+        assert_eq!(outcome, FileHashOutcome::Cancelled);
+    }
+
+    #[test]
+    fn cancels_large_file_parallel_cleanly() {
+        let path = std::env::temp_dir().join("deadhash_test_cancel_parallel.bin");
+        let payload = vec![0xab_u8; 5 * 1024 * 1024];
+        {
+            let mut f = File::create(&path).unwrap();
+            f.write_all(&payload).unwrap();
+        }
+
+        let cancel = AtomicBool::new(false);
+        let outcome = hash_file_with_progress(&path, &all_options(), &cancel, |progress| {
+            if progress.bytes_processed > 0 || progress.total_bytes > 0 {
+                cancel.store(true, Ordering::Relaxed);
+            }
+        })
+        .unwrap();
         let _ = std::fs::remove_file(&path);
 
         assert_eq!(outcome, FileHashOutcome::Cancelled);

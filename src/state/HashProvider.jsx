@@ -16,6 +16,7 @@ const INITIAL_FILE_STATE = {
   comparing: false,
   compareHash: '',
   loading: false,
+  cancelling: false,
   progress: null,
   error: null,
 };
@@ -70,6 +71,7 @@ export const HashProvider = ({ children }) => {
         hashes: null,
         stats: null,
         loading: false,
+        cancelling: false,
         progress: null,
         error: null,
       }));
@@ -107,6 +109,7 @@ export const HashProvider = ({ children }) => {
       stats: null,
       error: null,
       loading: true,
+      cancelling: false,
       progress: { bytesProcessed: 0, totalBytes: 0, percentage: 0 },
     }));
 
@@ -120,7 +123,13 @@ export const HashProvider = ({ children }) => {
       fileLoadingRef.current = false;
 
       if (outcome?.status === 'cancelled') {
-        setFileState((prev) => ({ ...prev, stats: null, loading: false, progress: null }));
+        setFileState((prev) => ({
+          ...prev,
+          stats: null,
+          loading: false,
+          cancelling: false,
+          progress: null,
+        }));
         return;
       }
 
@@ -134,6 +143,7 @@ export const HashProvider = ({ children }) => {
         hashes,
         stats,
         loading: false,
+        cancelling: false,
         progress: null,
       }));
     } catch (error) {
@@ -144,12 +154,15 @@ export const HashProvider = ({ children }) => {
         stats: null,
         error: String(error),
         loading: false,
+        cancelling: false,
         progress: null,
       }));
     }
   }, [fileState.path, algorithms, hasEnabledAlgorithms]);
 
   const cancelFileCalculation = useCallback(() => {
+    if (!fileLoadingRef.current) return;
+    setFileState((prev) => (prev.loading ? { ...prev, cancelling: true } : prev));
     cancelFileHash().catch(() => {
       // Ignore if calculation already completed
     });
