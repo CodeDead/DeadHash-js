@@ -23,6 +23,7 @@ export default {
   showPageHeaders: 'Sayfa başlıklarını göster',
   cryptography: 'Kriptografi',
   cyclicRedundancyCheck: 'Döngüsel artıklık denetimi (CRC)',
+  nonCryptographic: 'Kriptografik olmayan',
   file: 'Dosya',
   fileSubtitle: 'Dosya özet değerlerini hesapla',
   filePath: 'Dosya yolu',

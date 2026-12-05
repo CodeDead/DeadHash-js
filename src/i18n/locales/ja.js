@@ -23,6 +23,7 @@ export default {
   showPageHeaders: 'ページヘッダーを表示',
   cryptography: '暗号化ハッシュ',
   cyclicRedundancyCheck: '巡回冗長検査 (CRC)',
+  nonCryptographic: '非暗号化ハッシュ',
   file: 'ファイル',
   fileSubtitle: 'ファイルのハッシュを計算',
   filePath: 'ファイルパス',

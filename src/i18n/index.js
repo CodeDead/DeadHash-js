@@ -8,6 +8,7 @@ import nl from './locales/nl.js';
 import pt from './locales/pt.js';
 import ru from './locales/ru.js';
 import tr from './locales/tr.js';
+import uk from './locales/uk.js';
 
 export const DEFAULT_LOCALE = 'en';
 
@@ -22,6 +23,7 @@ export const LANGUAGES = [
   { code: 'pt', label: 'Português', messages: pt },
   { code: 'ru', label: 'Русский', messages: ru },
   { code: 'tr', label: 'Türkçe', messages: tr },
+  { code: 'uk', label: 'Українська', messages: uk },
 ];
 
 const LOCALES_BY_CODE = Object.fromEntries(LANGUAGES.map((lang) => [lang.code, lang.messages]));

@@ -1,4 +1,5 @@
 use std::fs::File;
+use std::hash::Hasher as _;
 use std::io::{self, Read};
 use std::path::Path;
 use std::sync::Arc;
@@ -17,6 +18,7 @@ use ripemd::Ripemd160;
 use serde::{Deserialize, Serialize};
 use sha1::Sha1;
 use sha2::{Sha224, Sha256, Sha384, Sha512};
+use twox_hash::XxHash3_64;
 
 const CRC8: Crc<u8> = Crc::<u8>::new(&CRC_8_SMBUS);
 const CRC16: Crc<u16> = Crc::<u16>::new(&CRC_16_ARC);
@@ -88,6 +90,8 @@ pub struct HashOptions {
     pub crc24: bool,
     #[serde(default)]
     pub crc32: bool,
+    #[serde(default)]
+    pub xxh364: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -127,6 +131,7 @@ enum SingleHasher {
     Crc16(crc::Digest<'static, u16>),
     Crc24(crc::Digest<'static, u32>),
     Crc32(Crc32Hasher),
+    Xxh3_64(Box<XxHash3_64>),
 }
 
 impl SingleHasher {
@@ -150,6 +155,7 @@ impl SingleHasher {
             Self::Crc16(h) => h.update(data),
             Self::Crc24(h) => h.update(data),
             Self::Crc32(h) => h.update(data),
+            Self::Xxh3_64(h) => h.write(data),
         }
     }
 
@@ -211,12 +217,16 @@ impl SingleHasher {
                 hash_type: "CRC32".into(),
                 hash: format!("{:x}", h.finalize()),
             },
+            Self::Xxh3_64(h) => HashResult {
+                hash_type: "XXH3-64".into(),
+                hash: format!("{:016x}", h.finish()),
+            },
         }
     }
 }
 
 fn build_hashers(options: &HashOptions) -> Vec<SingleHasher> {
-    let mut hashers = Vec::with_capacity(14);
+    let mut hashers = Vec::with_capacity(15);
     if options.md4 {
         hashers.push(SingleHasher::Md4(Md4::new()));
     }
@@ -258,6 +268,9 @@ fn build_hashers(options: &HashOptions) -> Vec<SingleHasher> {
     }
     if options.crc32 {
         hashers.push(SingleHasher::Crc32(Crc32Hasher::new()));
+    }
+    if options.xxh364 {
+        hashers.push(SingleHasher::Xxh3_64(Box::new(XxHash3_64::new())));
     }
     hashers
 }
@@ -498,6 +511,7 @@ mod tests {
             crc16: true,
             crc24: true,
             crc32: true,
+            xxh364: true,
         }
     }
 
@@ -544,6 +558,7 @@ mod tests {
         assert_eq!(find("CRC16"), "34d2");
         assert_eq!(find("CRC24"), "47f58a");
         assert_eq!(find("CRC32"), "3610a686");
+        assert_eq!(find("XXH3-64"), "9555e8555c62dcfd");
     }
 
     #[test]
@@ -644,6 +659,13 @@ mod tests {
                 .find(|r| r.hash_type == "BLAKE3")
                 .map(|r| r.hash.as_str()),
             Some("af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262")
+        );
+        assert_eq!(
+            empty_hashes
+                .iter()
+                .find(|r| r.hash_type == "XXH3-64")
+                .map(|r| r.hash.as_str()),
+            Some("2d06800538d394c2")
         );
         assert_eq!(
             outcome,

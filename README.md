@@ -22,17 +22,18 @@ DeadHash is a free and open-source desktop utility to calculate file and text ha
 - CRC16
 - CRC24
 - CRC32
+- XXH3-64
 
 Built with [Tauri v2](https://v2.tauri.app/) (Rust `1.100.1`), [Vite](https://vite.dev/), [React](https://react.dev/), and [Mantine](https://mantine.dev/).
 
 ## Features
 
-- Parallel multi-core native streaming hashing in Rust (with SIMD-accelerated BLAKE3 and CRC32), real-time progress bar, and mid-calculation cancellation
+- Parallel multi-core native streaming hashing in Rust (with SIMD-accelerated BLAKE3, CRC32, and XXH3-64), real-time progress bar, and mid-calculation cancellation
 - Case-insensitive hash comparison with visual match highlighting
 - Native file picker, window drag-and-drop, and CSV/JSON/HTML/TXT export
 - Automatic system Light/Dark theme detection with manual override
 - Persistent navigation sidebar, optional page headers, and configurable header shortcuts for theme switching and language selection
-- Localized in 10 languages (Deutsch, English, Español, Français, Italiano, 日本語, Nederlands, Português, Русский, Türkçe)
+- Localized in 11 languages (Deutsch, English, Español, Français, Italiano, 日本語, Nederlands, Português, Русский, Türkçe, Українська)
 - Bundled local help documentation
 
 ## Documentation

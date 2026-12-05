@@ -18,7 +18,9 @@ export const CRC_ALGORITHMS = [
   { key: 'crc32', label: 'CRC32', defaultEnabled: true },
 ];
 
-export const ALL_ALGORITHMS = [...CRYPTO_ALGORITHMS, ...CRC_ALGORITHMS];
+export const NON_CRYPTO_ALGORITHMS = [{ key: 'xxh364', label: 'XXH3-64', defaultEnabled: false }];
+
+export const ALL_ALGORITHMS = [...CRYPTO_ALGORITHMS, ...CRC_ALGORITHMS, ...NON_CRYPTO_ALGORITHMS];
 
 export const DEFAULT_ALGORITHM_OPTIONS = Object.fromEntries(
   ALL_ALGORITHMS.map(({ key, defaultEnabled }) => [key, defaultEnabled]),

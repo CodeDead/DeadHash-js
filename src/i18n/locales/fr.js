@@ -23,6 +23,7 @@ export default {
   showPageHeaders: 'Afficher les en-têtes de page',
   cryptography: 'Cryptographie',
   cyclicRedundancyCheck: 'Contrôle de redondance cyclique',
+  nonCryptographic: 'Non cryptographique',
   file: 'Fichier',
   fileSubtitle: 'Calculer les empreintes de fichiers',
   filePath: 'Chemin du fichier',
