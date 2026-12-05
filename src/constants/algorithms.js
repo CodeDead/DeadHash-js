@@ -6,6 +6,8 @@ export const CRYPTO_ALGORITHMS = [
   { key: 'sha256', label: 'SHA-256', defaultEnabled: true },
   { key: 'sha384', label: 'SHA-384', defaultEnabled: true },
   { key: 'sha512', label: 'SHA-512', defaultEnabled: true },
+  { key: 'sha3256', label: 'SHA3-256', defaultEnabled: true },
+  { key: 'sha3512', label: 'SHA3-512', defaultEnabled: true },
   { key: 'ripemd160', label: 'RIPEMD-160', defaultEnabled: true },
   { key: 'blake3', label: 'BLAKE3', defaultEnabled: true },
 ];
