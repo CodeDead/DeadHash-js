@@ -55,6 +55,8 @@ export default {
   checkForUpdates: 'Güncellemeleri denetle',
   noUpdatesTitle: 'Güncelleme yok',
   noUpdatesMessage: 'DeadHash uygulamasının en son sürümünü kullanıyorsunuz.',
+  noBuildAvailableTitle: 'Derleme mevcut değil',
+  noBuildAvailableMessage: 'Bu platform için kullanılabilir bir derleme yok.',
   download: 'İndir',
   cancel: 'İptal',
   ok: 'Tamam',

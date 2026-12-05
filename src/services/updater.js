@@ -1,15 +1,70 @@
-import { getAppVersion, getPlatformName } from './tauri';
+import { getAppVersion, getPlatformArch, getPlatformName } from './tauri';
 
-const VERSION_URL = 'https://codedead.com/Software/DeadHash/version.json';
+const VERSION_URL = 'https://api.codedead.com/api/v1/version/83063da3-fd18-4cdb-8165-71ec4e027e05';
 const FALLBACK_VERSION = '2.2.3';
 
+const ARCH_ALIASES = {
+  x86_64: 'x64',
+  x64: 'x64',
+  amd64: 'x64',
+  aarch64: 'aarch64',
+  arm64: 'aarch64',
+  x86: 'x86',
+  i386: 'x86',
+  i686: 'x86',
+  ia32: 'x86',
+  arm: 'arm',
+  armv7: 'arm',
+  armhf: 'arm',
+};
+
+export const normalizeArch = (value) => {
+  const key = String(value ?? '')
+    .trim()
+    .toLowerCase();
+  return ARCH_ALIASES[key] ?? key;
+};
+
 const parseVersion = (version) => {
-  const [core, prerelease = null] = String(version).split('-', 2);
+  const cleaned = String(version ?? '')
+    .trim()
+    .replace(/^v/i, '')
+    .split('+', 1)[0];
+  const dashIndex = cleaned.indexOf('-');
+  const core = dashIndex === -1 ? cleaned : cleaned.slice(0, dashIndex);
+  const prerelease = dashIndex === -1 ? null : cleaned.slice(dashIndex + 1);
   const parts = core.split('.').map((part) => parseInt(part, 10) || 0);
   return { parts, prerelease };
 };
 
-const isNewerVersion = (current, remote) => {
+const comparePrerelease = (currPre, nextPre) => {
+  if (currPre === nextPre) return 0;
+  if (!currPre) return -1;
+  if (!nextPre) return 1;
+
+  const currIds = currPre.split('.');
+  const nextIds = nextPre.split('.');
+  const length = Math.max(currIds.length, nextIds.length);
+
+  for (let i = 0; i < length; i += 1) {
+    const a = currIds[i];
+    const b = nextIds[i];
+    if (a === undefined) return 1;
+    if (b === undefined) return -1;
+    if (a === b) continue;
+
+    const aNum = /^\d+$/.test(a);
+    const bNum = /^\d+$/.test(b);
+    if (aNum && bNum) return Number(b) - Number(a);
+    if (aNum) return 1;
+    if (bNum) return -1;
+    return b > a ? 1 : -1;
+  }
+
+  return 0;
+};
+
+export const isNewerVersion = (current, remote) => {
   const curr = parseVersion(current);
   const next = parseVersion(remote);
   const length = Math.max(curr.parts.length, next.parts.length);
@@ -20,7 +75,38 @@ const isNewerVersion = (current, remote) => {
     if (b !== a) return b > a;
   }
 
-  return Boolean(curr.prerelease) && !next.prerelease;
+  return comparePrerelease(curr.prerelease, next.prerelease) > 0;
+};
+
+const pickPreferredEntry = (entries) =>
+  entries.find((entry) => !entry.portable) ?? entries[0] ?? null;
+
+export const findMatchingPlatform = (platforms, platformName, platformArch) => {
+  if (!Array.isArray(platforms)) return null;
+
+  const targetName = String(platformName ?? '')
+    .trim()
+    .toLowerCase();
+  const targetArch = normalizeArch(platformArch);
+
+  const exactMatches = platforms.filter(
+    (entry) =>
+      String(entry?.name ?? '')
+        .trim()
+        .toLowerCase() === targetName && normalizeArch(entry?.arch) === targetArch,
+  );
+  if (exactMatches.length > 0) return pickPreferredEntry(exactMatches);
+
+  const universalMatches = platforms.filter((entry) => {
+    const name = String(entry?.name ?? '')
+      .trim()
+      .toLowerCase();
+    const arch = String(entry?.arch ?? '')
+      .trim()
+      .toLowerCase();
+    return name === targetName && (arch === 'universal' || arch === '*');
+  });
+  return pickPreferredEntry(universalMatches);
 };
 
 export const checkForAppUpdates = async () => {
@@ -34,24 +120,35 @@ export const checkForAppUpdates = async () => {
   }
 
   const data = await response.json();
-  const platformInfo = data.platforms?.[getPlatformName()];
+  const remoteVersion = String(data?.semver ?? '').trim();
 
-  if (!platformInfo) {
+  if (!remoteVersion) {
     return {
       updateAvailable: false,
-      updateUrl: null,
+      platformSupported: true,
+      downloadUrl: null,
       infoUrl: null,
       version: currentVersion,
     };
   }
 
-  const { majorVersion, minorVersion, buildVersion, revisionVersion } = platformInfo.version;
-  const remoteVersion = `${majorVersion}.${minorVersion}.${buildVersion}.${revisionVersion}`;
+  const platformInfo = findMatchingPlatform(data?.platforms, getPlatformName(), getPlatformArch());
+
+  if (!platformInfo) {
+    return {
+      updateAvailable: false,
+      platformSupported: false,
+      downloadUrl: null,
+      infoUrl: null,
+      version: remoteVersion,
+    };
+  }
 
   return {
     updateAvailable: isNewerVersion(currentVersion, remoteVersion),
-    updateUrl: platformInfo.updateUrl,
-    infoUrl: platformInfo.infoUrl,
+    platformSupported: true,
+    downloadUrl: platformInfo.downloadUrl ?? null,
+    infoUrl: platformInfo.infoUrl ?? null,
     version: remoteVersion,
   };
 };
