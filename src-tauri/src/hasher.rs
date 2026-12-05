@@ -238,23 +238,23 @@ impl SingleHasher {
             },
             Self::Crc1(val) => HashResult {
                 hash_type: "CRC1".into(),
-                hash: format!("{val:x}"),
+                hash: format!("{val:02x}"),
             },
             Self::Crc8(h) => HashResult {
                 hash_type: "CRC8".into(),
-                hash: format!("{:x}", h.finalize()),
+                hash: format!("{:02x}", h.finalize()),
             },
             Self::Crc16(h) => HashResult {
                 hash_type: "CRC16".into(),
-                hash: format!("{:x}", h.finalize()),
+                hash: format!("{:04x}", h.finalize()),
             },
             Self::Crc24(h) => HashResult {
                 hash_type: "CRC24".into(),
-                hash: format!("{:x}", h.finalize()),
+                hash: format!("{:06x}", h.finalize()),
             },
             Self::Crc32(h) => HashResult {
                 hash_type: "CRC32".into(),
-                hash: format!("{:x}", h.finalize()),
+                hash: format!("{:08x}", h.finalize()),
             },
             Self::Xxh3_64(h) => HashResult {
                 hash_type: "XXH3-64".into(),
@@ -346,7 +346,10 @@ fn hash_file_sequential<F>(
 where
     F: FnMut(HashProgress),
 {
-    let mut buffer = vec![0u8; CHUNK_SIZE.min((total_bytes as usize).max(64 * 1024))];
+    let buffer_len = usize::try_from(total_bytes)
+        .unwrap_or(CHUNK_SIZE)
+        .clamp(64 * 1024, CHUNK_SIZE);
+    let mut buffer = vec![0u8; buffer_len];
     let mut bytes_processed: u64 = 0;
     let mut last_emit = Instant::now();
 
@@ -401,24 +404,49 @@ fn hash_file_parallel<F>(
 where
     F: FnMut(HashProgress),
 {
-    thread::scope(|scope| {
-        let mut senders = Vec::with_capacity(hashers.len());
-        let mut handles = Vec::with_capacity(hashers.len());
+    let total_hashers = hashers.len();
+    let worker_count = thread::available_parallelism()
+        .map(std::num::NonZeroUsize::get)
+        .unwrap_or(4)
+        .min(total_hashers)
+        .max(1);
 
-        for mut hasher in hashers {
-            let (tx, rx) = mpsc::sync_channel::<Arc<[u8]>>(CHANNEL_DEPTH);
+    let mut buckets: Vec<Vec<(usize, SingleHasher)>> =
+        (0..worker_count).map(|_| Vec::new()).collect();
+    for (index, hasher) in hashers.into_iter().enumerate() {
+        buckets[index % worker_count].push((index, hasher));
+    }
+
+    let read_aborted = AtomicBool::new(false);
+
+    thread::scope(|scope| {
+        let mut senders = Vec::with_capacity(worker_count);
+        let mut handles = Vec::with_capacity(worker_count);
+
+        for mut bucket in buckets {
+            let (tx, rx) = mpsc::sync_channel::<Arc<Vec<u8>>>(CHANNEL_DEPTH);
+            let read_aborted_ref = &read_aborted;
             senders.push(tx);
             handles.push(scope.spawn(move || {
                 while let Ok(chunk) = rx.recv() {
-                    if cancel_flag.load(Ordering::Relaxed) {
+                    if cancel_flag.load(Ordering::Relaxed)
+                        || read_aborted_ref.load(Ordering::Relaxed)
+                    {
                         return None;
                     }
-                    hasher.update(&chunk);
+                    for (_, hasher) in &mut bucket {
+                        hasher.update(&chunk);
+                    }
                 }
-                if cancel_flag.load(Ordering::Relaxed) {
+                if cancel_flag.load(Ordering::Relaxed) || read_aborted_ref.load(Ordering::Relaxed) {
                     return None;
                 }
-                Some(hasher.finalize())
+                Some(
+                    bucket
+                        .into_iter()
+                        .map(|(index, hasher)| (index, hasher.finalize()))
+                        .collect::<Vec<_>>(),
+                )
             }));
         }
 
@@ -438,7 +466,7 @@ where
                 Ok(0) => break,
                 Ok(bytes_read) => {
                     buffer.truncate(bytes_read);
-                    let chunk: Arc<[u8]> = Arc::from(buffer);
+                    let chunk = Arc::new(buffer);
 
                     for tx in &senders {
                         if tx.send(Arc::clone(&chunk)).is_err() {
@@ -463,6 +491,7 @@ where
                     }
                 }
                 Err(err) => {
+                    read_aborted.store(true, Ordering::Relaxed);
                     read_error = Some(format!("Failed to read file: {err}"));
                     break;
                 }
@@ -471,10 +500,14 @@ where
 
         drop(senders);
 
-        let mut hashes = Vec::with_capacity(handles.len());
+        let mut indexed_hashes: Vec<Option<HashResult>> = vec![None; total_hashers];
         for handle in handles {
             match handle.join() {
-                Ok(Some(result)) => hashes.push(result),
+                Ok(Some(results)) => {
+                    for (index, result) in results {
+                        indexed_hashes[index] = Some(result);
+                    }
+                }
                 Ok(None) => cancelled = true,
                 Err(_) => return Err("Hash worker thread panicked".to_string()),
             }
@@ -487,6 +520,8 @@ where
         if cancelled || cancel_flag.load(Ordering::Relaxed) {
             return Ok(None);
         }
+
+        let hashes: Vec<HashResult> = indexed_hashes.into_iter().flatten().collect();
 
         let final_total = total_bytes.max(bytes_processed);
         on_progress(HashProgress {
@@ -509,10 +544,16 @@ where
     F: FnMut(HashProgress),
 {
     let mut file = File::open(path).map_err(|err| format!("Failed to open file: {err}"))?;
-    let total_bytes = file
+    let metadata = file
         .metadata()
-        .map_err(|err| format!("Failed to read file metadata: {err}"))?
-        .len();
+        .map_err(|err| format!("Failed to read file metadata: {err}"))?;
+    if metadata.is_dir() {
+        return Err("Selected path is a directory, not a file".to_string());
+    }
+    if !metadata.is_file() {
+        return Err("Selected path is not a regular file".to_string());
+    }
+    let total_bytes = metadata.len();
 
     let hashers = build_hashers(options);
     if hashers.is_empty() {
@@ -869,5 +910,46 @@ mod tests {
         let _ = std::fs::remove_file(&path);
 
         assert_eq!(outcome, FileHashOutcome::Cancelled);
+    }
+
+    #[test]
+    fn zero_pads_crc_outputs_to_fixed_hex_widths() {
+        let opts = HashOptions {
+            crc1: true,
+            crc8: true,
+            crc16: true,
+            crc24: true,
+            crc32: true,
+            ..Default::default()
+        };
+        let empty = hash_bytes(b"", &opts);
+        fn find<'a>(results: &'a [HashResult], kind: &str) -> &'a str {
+            results
+                .iter()
+                .find(|r| r.hash_type == kind)
+                .map(|r| r.hash.as_str())
+                .unwrap()
+        }
+
+        assert_eq!(find(&empty, "CRC1"), "00");
+        assert_eq!(find(&empty, "CRC8"), "00");
+        assert_eq!(find(&empty, "CRC16"), "0000");
+        assert_eq!(find(&empty, "CRC24"), "b704ce");
+        assert_eq!(find(&empty, "CRC32"), "00000000");
+
+        let single_zero = hash_bytes(&[0x05], &opts);
+        assert_eq!(find(&single_zero, "CRC1"), "05");
+        assert_eq!(find(&single_zero, "CRC8").len(), 2);
+        assert_eq!(find(&single_zero, "CRC16").len(), 4);
+        assert_eq!(find(&single_zero, "CRC24").len(), 6);
+        assert_eq!(find(&single_zero, "CRC32").len(), 8);
+    }
+
+    #[test]
+    fn rejects_directory_path_cleanly() {
+        let dir = std::env::temp_dir();
+        let cancel = AtomicBool::new(false);
+        let err = hash_file_with_progress(&dir, &all_options(), &cancel, |_| {}).unwrap_err();
+        assert!(err.contains("directory"));
     }
 }

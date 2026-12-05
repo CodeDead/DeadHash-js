@@ -40,6 +40,9 @@ export default {
   compareInvalidHex: "N'est pas une empreinte hexadécimale valide",
   compareLengthHint: '{len} caractères hexadécimaux ({algos})',
   compareDisabledHint: 'Désactivé dans les Paramètres : {x}',
+  compareRecalculateHint: 'Activé dans les Paramètres — recalculez pour vérifier : {x}',
+  noAlgorithmsEnabled:
+    'Activez au moins un algorithme dans les Paramètres pour calculer des empreintes.',
   calculate: 'Calculer',
   output: 'Résultat',
   copy: 'Copier',

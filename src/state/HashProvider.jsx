@@ -1,7 +1,7 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { ALL_ALGORITHMS, DEFAULT_ALGORITHM_OPTIONS } from '../constants/algorithms';
 import { calculateFileHash, calculateTextHash, cancelFileHash } from '../services/tauri';
-import { HashContext } from './hashContext';
+import { HashActionsContext, HashContext } from './hashContext';
 import { readStoredBoolean, writeStoredValue } from './storage';
 
 const loadInitialAlgorithms = () =>
@@ -33,6 +33,11 @@ export const HashProvider = ({ children }) => {
   const [algorithms, setAlgorithms] = useState(loadInitialAlgorithms);
   const [fileState, setFileState] = useState(INITIAL_FILE_STATE);
   const [textState, setTextState] = useState(INITIAL_TEXT_STATE);
+  const fileCalcIdRef = useRef(0);
+  const fileLoadingRef = useRef(false);
+  const textCalcIdRef = useRef(0);
+
+  const hasEnabledAlgorithms = useMemo(() => Object.values(algorithms).some(Boolean), [algorithms]);
 
   const setAlgorithmEnabled = useCallback((key, enabled) => {
     writeStoredValue(key, enabled);
@@ -46,16 +51,31 @@ export const HashProvider = ({ children }) => {
     setAlgorithms({ ...DEFAULT_ALGORITHM_OPTIONS });
   }, []);
 
-  const setFilePath = useCallback((path) => {
-    setFileState((prev) => ({
-      ...prev,
-      path,
-      hashes: null,
-      stats: null,
-      progress: null,
-      error: null,
-    }));
+  const invalidateActiveFileCalculation = useCallback(() => {
+    fileCalcIdRef.current += 1;
+    if (fileLoadingRef.current) {
+      fileLoadingRef.current = false;
+      cancelFileHash().catch(() => {
+        // Ignore if calculation already completed
+      });
+    }
   }, []);
+
+  const setFilePath = useCallback(
+    (path) => {
+      invalidateActiveFileCalculation();
+      setFileState((prev) => ({
+        ...prev,
+        path,
+        hashes: null,
+        stats: null,
+        loading: false,
+        progress: null,
+        error: null,
+      }));
+    },
+    [invalidateActiveFileCalculation],
+  );
 
   const setFileComparing = useCallback((comparing) => {
     setFileState((prev) => ({ ...prev, comparing }));
@@ -70,11 +90,16 @@ export const HashProvider = ({ children }) => {
   }, []);
 
   const clearFile = useCallback(() => {
+    invalidateActiveFileCalculation();
     setFileState(INITIAL_FILE_STATE);
-  }, []);
+  }, [invalidateActiveFileCalculation]);
 
   const runFileCalculation = useCallback(async () => {
-    if (!fileState.path) return;
+    if (!fileState.path || !hasEnabledAlgorithms) return;
+
+    const calcId = fileCalcIdRef.current + 1;
+    fileCalcIdRef.current = calcId;
+    fileLoadingRef.current = true;
 
     setFileState((prev) => ({
       ...prev,
@@ -87,8 +112,12 @@ export const HashProvider = ({ children }) => {
 
     try {
       const outcome = await calculateFileHash(fileState.path, algorithms, (progress) => {
+        if (fileCalcIdRef.current !== calcId) return;
         setFileState((prev) => (prev.loading ? { ...prev, progress } : prev));
       });
+
+      if (fileCalcIdRef.current !== calcId) return;
+      fileLoadingRef.current = false;
 
       if (outcome?.status === 'cancelled') {
         setFileState((prev) => ({ ...prev, stats: null, loading: false, progress: null }));
@@ -108,6 +137,8 @@ export const HashProvider = ({ children }) => {
         progress: null,
       }));
     } catch (error) {
+      if (fileCalcIdRef.current !== calcId) return;
+      fileLoadingRef.current = false;
       setFileState((prev) => ({
         ...prev,
         stats: null,
@@ -116,7 +147,7 @@ export const HashProvider = ({ children }) => {
         progress: null,
       }));
     }
-  }, [fileState.path, algorithms]);
+  }, [fileState.path, algorithms, hasEnabledAlgorithms]);
 
   const cancelFileCalculation = useCallback(() => {
     cancelFileHash().catch(() => {
@@ -125,7 +156,14 @@ export const HashProvider = ({ children }) => {
   }, []);
 
   const setTextInput = useCallback((input) => {
-    setTextState((prev) => ({ ...prev, input }));
+    textCalcIdRef.current += 1;
+    setTextState((prev) => ({
+      ...prev,
+      input,
+      hashes: null,
+      error: null,
+      loading: false,
+    }));
   }, []);
 
   const setTextComparing = useCallback((comparing) => {
@@ -141,67 +179,88 @@ export const HashProvider = ({ children }) => {
   }, []);
 
   const clearText = useCallback(() => {
+    textCalcIdRef.current += 1;
     setTextState(INITIAL_TEXT_STATE);
   }, []);
 
   const runTextCalculation = useCallback(async () => {
-    if (!textState.input) return;
+    if (!hasEnabledAlgorithms) return;
+
+    const calcId = textCalcIdRef.current + 1;
+    textCalcIdRef.current = calcId;
 
     setTextState((prev) => ({ ...prev, hashes: null, error: null, loading: true }));
     try {
       const result = await calculateTextHash(textState.input, algorithms);
+      if (textCalcIdRef.current !== calcId) return;
       setTextState((prev) => ({
         ...prev,
         hashes: result?.length > 0 ? result : null,
         loading: false,
       }));
     } catch (error) {
+      if (textCalcIdRef.current !== calcId) return;
       setTextState((prev) => ({ ...prev, error: String(error), loading: false }));
     }
-  }, [textState.input, algorithms]);
+  }, [textState.input, algorithms, hasEnabledAlgorithms]);
+
+  const actionsValue = useMemo(
+    () => ({
+      setAlgorithmEnabled,
+      resetAlgorithms,
+      setFilePath,
+      setFileComparing,
+      setFileCompareHash,
+      setFileError,
+      clearFile,
+      cancelFileCalculation,
+      setTextInput,
+      setTextComparing,
+      setTextCompareHash,
+      setTextError,
+      clearText,
+    }),
+    [
+      setAlgorithmEnabled,
+      resetAlgorithms,
+      setFilePath,
+      setFileComparing,
+      setFileCompareHash,
+      setFileError,
+      clearFile,
+      cancelFileCalculation,
+      setTextInput,
+      setTextComparing,
+      setTextCompareHash,
+      setTextError,
+      clearText,
+    ],
+  );
 
   const value = useMemo(
     () => ({
       algorithms,
-      setAlgorithmEnabled,
-      resetAlgorithms,
+      hasEnabledAlgorithms,
       file: fileState,
-      setFilePath,
-      setFileComparing,
-      setFileCompareHash,
-      setFileError,
-      clearFile,
-      runFileCalculation,
-      cancelFileCalculation,
       text: textState,
-      setTextInput,
-      setTextComparing,
-      setTextCompareHash,
-      setTextError,
-      clearText,
+      runFileCalculation,
       runTextCalculation,
+      ...actionsValue,
     }),
     [
       algorithms,
-      setAlgorithmEnabled,
-      resetAlgorithms,
+      hasEnabledAlgorithms,
       fileState,
-      setFilePath,
-      setFileComparing,
-      setFileCompareHash,
-      setFileError,
-      clearFile,
-      runFileCalculation,
-      cancelFileCalculation,
       textState,
-      setTextInput,
-      setTextComparing,
-      setTextCompareHash,
-      setTextError,
-      clearText,
+      runFileCalculation,
       runTextCalculation,
+      actionsValue,
     ],
   );
 
-  return <HashContext.Provider value={value}>{children}</HashContext.Provider>;
+  return (
+    <HashActionsContext.Provider value={actionsValue}>
+      <HashContext.Provider value={value}>{children}</HashContext.Provider>
+    </HashActionsContext.Provider>
+  );
 };

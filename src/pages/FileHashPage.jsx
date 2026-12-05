@@ -23,6 +23,7 @@ import { formatBytes } from '../utils/format';
 const FileHashPage = () => {
   const { t } = useSettings();
   const {
+    hasEnabledAlgorithms,
     file,
     setFilePath,
     setFileComparing,
@@ -44,6 +45,7 @@ const FileHashPage = () => {
   };
 
   const progressPercentage = file.progress?.percentage ?? 0;
+  const canClear = Boolean(file.path || file.hashes?.length > 0 || file.compareHash);
 
   return (
     <>
@@ -62,10 +64,12 @@ const FileHashPage = () => {
               <Group align="flex-end" gap="sm" wrap="nowrap">
                 <TextInput
                   flex={1}
+                  aria-label={t.filePath}
                   placeholder={t.filePath}
                   value={file.path ?? ''}
                   readOnly
                   disabled={file.loading}
+                  styles={{ input: { cursor: file.loading ? 'default' : 'pointer' } }}
                   onClick={handleSelectFile}
                 />
                 <Button disabled={file.loading} onClick={handleSelectFile}>
@@ -80,10 +84,20 @@ const FileHashPage = () => {
               />
 
               {file.comparing ? (
-                <CompareHashInput value={file.compareHash} onChange={setFileCompareHash} />
+                <CompareHashInput
+                  value={file.compareHash}
+                  onChange={setFileCompareHash}
+                  onError={setFileError}
+                />
               ) : null}
             </Stack>
           </Card>
+
+          {!hasEnabledAlgorithms ? (
+            <Text size="sm" c="orange">
+              {t.noAlgorithmsEnabled}
+            </Text>
+          ) : null}
 
           {file.loading ? (
             <Group align="center" gap="md" wrap="nowrap">
@@ -106,18 +120,20 @@ const FileHashPage = () => {
           ) : (
             <Group justify="space-between" align="center">
               <Group gap="xs">
+                {canClear ? (
+                  <Button variant="default" onClick={clearFile}>
+                    {t.clear}
+                  </Button>
+                ) : null}
                 {file.hashes?.length > 0 ? (
                   <>
-                    <Button variant="default" onClick={clearFile}>
-                      {t.clear}
-                    </Button>
                     <VirusTotalButton hashes={file.hashes} onError={setFileError} />
                     <ExportButton hashes={file.hashes} onError={setFileError} />
                   </>
                 ) : null}
               </Group>
 
-              <Button disabled={!file.path} onClick={runFileCalculation}>
+              <Button disabled={!file.path || !hasEnabledAlgorithms} onClick={runFileCalculation}>
                 {t.calculate}
               </Button>
             </Group>

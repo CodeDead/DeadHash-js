@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Button, Card, Container, SimpleGrid, Stack, Text } from '@mantine/core';
+import { AlertModal } from '../components/AlertModal';
 import { PageHeader } from '../components/PageHeader';
-import { UpdateCheckModals } from '../components/UpdateCheckModals';
-import { useUpdateCheck } from '../hooks/useUpdateCheck';
+import { FALLBACK_APP_VERSION } from '../constants/version';
 import { getAppVersion, openExternalUrl } from '../services/tauri';
 import { useSettings } from '../state/settingsContext';
 
@@ -11,8 +11,8 @@ const WEBSITE_URL = 'https://codedead.com';
 
 const AboutPage = () => {
   const { t } = useSettings();
-  const { result, error, clearResult, clearError } = useUpdateCheck();
-  const [appVersion, setAppVersion] = useState('2.2.3');
+  const [appVersion, setAppVersion] = useState(FALLBACK_APP_VERSION);
+  const [error, setError] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -28,15 +28,23 @@ const AboutPage = () => {
     };
   }, []);
 
+  const handleOpenUrl = async (url) => {
+    try {
+      await openExternalUrl(url);
+    } catch (err) {
+      setError(String(err));
+    }
+  };
+
   return (
     <>
       <PageHeader title={t.about} subtitle={t.aboutSubtitle} />
       <Container size="lg" py="md">
-        <UpdateCheckModals
-          result={result}
-          error={error}
-          onClearResult={clearResult}
-          onClearError={clearError}
+        <AlertModal
+          opened={Boolean(error)}
+          title={t.errorTitle}
+          message={error}
+          onClose={() => setError(null)}
         />
 
         <Stack gap="md">
@@ -46,10 +54,10 @@ const AboutPage = () => {
                 {t.aboutMessage.replace('{x}', appVersion)}
               </Text>
               <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
-                <Button fullWidth onClick={() => openExternalUrl(LICENSE_URL)}>
+                <Button fullWidth onClick={() => handleOpenUrl(LICENSE_URL)}>
                   {t.license}
                 </Button>
-                <Button fullWidth onClick={() => openExternalUrl(WEBSITE_URL)}>
+                <Button fullWidth onClick={() => handleOpenUrl(WEBSITE_URL)}>
                   {t.codedead}
                 </Button>
               </SimpleGrid>

@@ -40,6 +40,9 @@ export default {
   compareInvalidHex: '有効な16進数ハッシュではありません',
   compareLengthHint: '{len}桁の16進数 ({algos})',
   compareDisabledHint: '設定で無効化されています: {x}',
+  compareRecalculateHint: '設定で有効化されています — 確認するには再計算してください: {x}',
+  noAlgorithmsEnabled:
+    'ハッシュを計算するには、設定で少なくとも1つのアルゴリズムを有効にしてください。',
   calculate: '計算',
   output: '出力',
   copy: 'コピー',

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { DEFAULT_LOCALE, getMessages, isValidLocale, migrateLegacyLocaleIndex } from '../i18n';
 import { SettingsContext } from './settingsContext';
 import { readStoredBoolean, readStoredString, writeStoredValue } from './storage';
@@ -38,7 +38,10 @@ const loadInitialSettings = () => ({
 
 export const SettingsProvider = ({ children }) => {
   const [settings, setSettings] = useState(loadInitialSettings);
-  const [updateChecked, setUpdateChecked] = useState(false);
+
+  useEffect(() => {
+    document.documentElement.lang = settings.locale;
+  }, [settings.locale]);
 
   const updateSetting = useCallback((key, value) => {
     writeStoredValue(key, value);
@@ -58,8 +61,6 @@ export const SettingsProvider = ({ children }) => {
     () => ({
       ...settings,
       t,
-      updateChecked,
-      setUpdateChecked,
       setLocale: (locale) => updateSetting('locale', locale),
       setAutoUpdate: (enabled) => updateSetting('autoUpdate', enabled),
       setCanDragDrop: (enabled) => updateSetting('canDragDrop', enabled),
@@ -69,7 +70,7 @@ export const SettingsProvider = ({ children }) => {
       setUppercaseHashes: (enabled) => updateSetting('uppercaseHashes', enabled),
       resetSettings,
     }),
-    [settings, t, updateChecked, updateSetting, resetSettings],
+    [settings, t, updateSetting, resetSettings],
   );
 
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;

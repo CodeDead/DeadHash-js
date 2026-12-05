@@ -40,6 +40,8 @@ export default {
   compareInvalidHex: 'Недійсний шістнадцятковий хеш',
   compareLengthHint: '{len} шістнадцяткових символів ({algos})',
   compareDisabledHint: 'Вимкнено в Налаштуваннях: {x}',
+  compareRecalculateHint: 'Увімкнено в Налаштуваннях — перерахуйте для перевірки: {x}',
+  noAlgorithmsEnabled: 'Увімкніть щонайменше один алгоритм у Налаштуваннях, щоб обчислити хеші.',
   calculate: 'Обчислити',
   output: 'Результат',
   copy: 'Копіювати',

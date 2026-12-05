@@ -2,18 +2,32 @@ import { Button, Group, Modal, Text } from '@mantine/core';
 import { openExternalUrl } from '../services/tauri';
 import { useSettings } from '../state/settingsContext';
 
-export const UpdateModal = ({ update, onClose }) => {
+export const UpdateModal = ({ update, onClose, onError }) => {
   const { t } = useSettings();
 
   if (!update?.updateAvailable) return null;
 
-  const handleDownload = () => {
-    if (update.downloadUrl) openExternalUrl(update.downloadUrl);
+  const hasActions = Boolean(update.downloadUrl || update.infoUrl);
+
+  const handleDownload = async () => {
+    if (update.downloadUrl) {
+      try {
+        await openExternalUrl(update.downloadUrl);
+      } catch (error) {
+        onError?.(String(error));
+      }
+    }
     onClose();
   };
 
-  const handleInfo = () => {
-    if (update.infoUrl) openExternalUrl(update.infoUrl);
+  const handleInfo = async () => {
+    if (update.infoUrl) {
+      try {
+        await openExternalUrl(update.infoUrl);
+      } catch (error) {
+        onError?.(String(error));
+      }
+    }
   };
 
   return (
@@ -22,8 +36,8 @@ export const UpdateModal = ({ update, onClose }) => {
         {t.newVersion.replace('{x}', update.version)}
       </Text>
       <Group justify="flex-end">
-        <Button variant="default" onClick={onClose}>
-          {t.cancel}
+        <Button variant={hasActions ? 'default' : 'filled'} onClick={onClose}>
+          {hasActions ? t.cancel : t.ok}
         </Button>
         {update.infoUrl ? (
           <Button variant="light" onClick={handleInfo}>

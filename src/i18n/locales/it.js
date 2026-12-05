@@ -40,6 +40,8 @@ export default {
   compareInvalidHex: 'Non è un hash esadecimale valido',
   compareLengthHint: '{len} caratteri esadecimali ({algos})',
   compareDisabledHint: 'Disabilitato nelle Impostazioni: {x}',
+  compareRecalculateHint: 'Abilitato nelle Impostazioni — ricalcola per verificare: {x}',
+  noAlgorithmsEnabled: 'Abilita almeno un algoritmo nelle Impostazioni per calcolare gli hash.',
   calculate: 'Calcola',
   output: 'Risultato',
   copy: 'Copia',

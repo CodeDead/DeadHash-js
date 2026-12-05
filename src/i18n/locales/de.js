@@ -40,6 +40,9 @@ export default {
   compareInvalidHex: 'Kein gültiger hexadezimaler Hash',
   compareLengthHint: '{len} Hex-Zeichen ({algos})',
   compareDisabledHint: 'In den Einstellungen deaktiviert: {x}',
+  compareRecalculateHint: 'In den Einstellungen aktiviert — zum Prüfen neu berechnen: {x}',
+  noAlgorithmsEnabled:
+    'Aktivieren Sie mindestens einen Algorithmus in den Einstellungen, um Hashes zu berechnen.',
   calculate: 'Berechnen',
   output: 'Ausgabe',
   copy: 'Kopieren',

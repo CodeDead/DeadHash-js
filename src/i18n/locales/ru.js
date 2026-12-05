@@ -40,6 +40,8 @@ export default {
   compareInvalidHex: 'Недопустимый шестнадцатеричный хеш',
   compareLengthHint: '{len} шестнадцатеричных символов ({algos})',
   compareDisabledHint: 'Отключено в Настройках: {x}',
+  compareRecalculateHint: 'Включено в Настройках — пересчитайте для проверки: {x}',
+  noAlgorithmsEnabled: 'Включите хотя бы один алгоритм в Настройках для вычисления хешей.',
   calculate: 'Вычислить',
   output: 'Результат',
   copy: 'Копировать',

@@ -1,0 +1,56 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  formatBytes,
+  formatDuration,
+  formatHash,
+  formatHashesCase,
+  formatHashesForClipboard,
+  formatThroughput,
+} from '../src/utils/format.js';
+
+test('formatBytes handles zero, negative, non-finite, sub-byte, and multi-unit values', () => {
+  assert.equal(formatBytes(0), '0 B');
+  assert.equal(formatBytes(-5), '0 B');
+  assert.equal(formatBytes(Number.NaN), '0 B');
+  assert.equal(formatBytes(Number.POSITIVE_INFINITY), '0 B');
+  assert.equal(formatBytes(0.5), '0.50 B');
+  assert.equal(formatBytes(512), '512 B');
+  assert.equal(formatBytes(1024), '1.00 KB');
+  assert.equal(formatBytes(15 * 1024 * 1024), '15.0 MB');
+  assert.equal(formatBytes(250 * 1024 * 1024), '250 MB');
+});
+
+test('formatThroughput handles sub-byte/sec and normal speeds without undefined units', () => {
+  assert.equal(formatThroughput(0, 1000), null);
+  assert.equal(formatThroughput(100, 0), null);
+  assert.equal(formatThroughput(10, 15_000), '0.67 B/s');
+  assert.equal(formatThroughput(1024 * 1024, 1000), '1.00 MB/s');
+});
+
+test('formatDuration handles boundary rounding cleanly', () => {
+  assert.equal(formatDuration(-1), '0 ms');
+  assert.equal(formatDuration(0.4), '< 1 ms');
+  assert.equal(formatDuration(500), '500 ms');
+  assert.equal(formatDuration(999.6), '1.00 s');
+  assert.equal(formatDuration(1250), '1.25 s');
+  assert.equal(formatDuration(12_340), '12.3 s');
+  assert.equal(formatDuration(59_990), '1m 0s');
+  assert.equal(formatDuration(90_000), '1m 30s');
+});
+
+test('hash case and clipboard formatting helpers work', () => {
+  assert.equal(formatHash('aBc123', false), 'abc123');
+  assert.equal(formatHash('aBc123', true), 'ABC123');
+  assert.equal(formatHash(null, true), '');
+
+  const sample = [
+    { type: 'MD5', hash: 'ab12' },
+    { type: 'SHA-256', hash: 'cd34' },
+  ];
+  assert.deepEqual(formatHashesCase(sample, true), [
+    { type: 'MD5', hash: 'AB12' },
+    { type: 'SHA-256', hash: 'CD34' },
+  ]);
+  assert.equal(formatHashesForClipboard(sample, true), 'MD5: AB12\nSHA-256: CD34');
+});

@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  checkForAppUpdates,
+  findMatchingPlatform,
+  isNewerVersion,
+  normalizeArch,
+} from '../src/services/updater.js';
+
+test('isNewerVersion follows SemVer precedence including prereleases', () => {
+  assert.equal(isNewerVersion('3.0.0-beta.3', '3.0.0'), true);
+  assert.equal(isNewerVersion('3.0.0', '3.0.0-beta.3'), false);
+  assert.equal(isNewerVersion('3.0.0-beta.3', '3.0.0-beta.10'), true);
+  assert.equal(isNewerVersion('3.0.0-beta.3', '2.2.3'), false);
+  assert.equal(isNewerVersion('2.2.3', '3.0.0-beta.3'), true);
+  assert.equal(isNewerVersion('3.0.0', '3.0.0'), false);
+});
+
+test('normalizeArch and findMatchingPlatform prefer non-portable exact matches and fallback to universal', () => {
+  assert.equal(normalizeArch('x86_64'), 'x64');
+  assert.equal(normalizeArch('arm64'), 'aarch64');
+
+  const platforms = [
+    { name: 'windows', arch: 'x64', portable: true, downloadUrl: 'https://example.com/portable' },
+    { name: 'windows', arch: 'x64', portable: false, downloadUrl: 'https://example.com/installer' },
+    { name: 'macos', arch: 'universal', portable: false, downloadUrl: 'https://example.com/mac' },
+  ];
+
+  assert.equal(
+    findMatchingPlatform(platforms, 'windows', 'x86_64')?.downloadUrl,
+    'https://example.com/installer',
+  );
+  assert.equal(
+    findMatchingPlatform(platforms, 'macos', 'aarch64')?.downloadUrl,
+    'https://example.com/mac',
+  );
+  assert.equal(findMatchingPlatform(platforms, 'linux', 'aarch64'), null);
+});
+
+test('checkForAppUpdates reports up-to-date before checking platform availability', async () => {
+  const res = await checkForAppUpdates({
+    getVersion: async () => '3.0.0-beta.3',
+    getPlatform: () => 'linux',
+    getArch: () => 'aarch64',
+    fetchImpl: async () => ({
+      ok: true,
+      json: async () => ({
+        semver: '2.2.3',
+        platforms: [{ name: 'windows', arch: 'x64', downloadUrl: 'https://example.com/win' }],
+      }),
+    }),
+  });
+
+  assert.equal(res.updateAvailable, false);
+  assert.equal(res.platformSupported, true);
+});
+
+test('checkForAppUpdates reports unsupported platform when a newer version lacks a matching build', async () => {
+  const res = await checkForAppUpdates({
+    getVersion: async () => '3.0.0-beta.3',
+    getPlatform: () => 'linux',
+    getArch: () => 'aarch64',
+    fetchImpl: async () => ({
+      ok: true,
+      json: async () => ({
+        semver: '3.0.0',
+        platforms: [{ name: 'windows', arch: 'x64', downloadUrl: 'https://example.com/win' }],
+      }),
+    }),
+  });
+
+  assert.equal(res.updateAvailable, false);
+  assert.equal(res.platformSupported, false);
+  assert.equal(res.version, '3.0.0');
+});
+
+test('checkForAppUpdates handles platform lookup errors gracefully outside Tauri', async () => {
+  const res = await checkForAppUpdates({
+    getVersion: async () => '2.0.0',
+    getPlatform: () => {
+      throw new TypeError('No Tauri internals');
+    },
+    getArch: () => {
+      throw new TypeError('No Tauri internals');
+    },
+    fetchImpl: async () => ({
+      ok: true,
+      json: async () => ({
+        semver: '3.0.0',
+        platforms: [{ name: 'linux', arch: 'x64', downloadUrl: 'https://example.com/linux' }],
+      }),
+    }),
+  });
+
+  assert.equal(res.updateAvailable, false);
+  assert.equal(res.platformSupported, false);
+});

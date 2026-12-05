@@ -11,7 +11,7 @@ import {
 import { openHelpDocumentation } from '../services/tauri';
 import { useSettings } from '../state/settingsContext';
 
-export const AppNavbar = ({ onNavigate }) => {
+export const AppNavbar = ({ onNavigate, onError }) => {
   const { t } = useSettings();
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -27,8 +27,8 @@ export const AppNavbar = ({ onNavigate }) => {
 
   const openHelp = () => {
     onNavigate?.();
-    openHelpDocumentation().catch(() => {
-      // Ignore if no PDF viewer is available
+    openHelpDocumentation().catch((error) => {
+      onError?.(String(error));
     });
   };
 
