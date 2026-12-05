@@ -3,7 +3,7 @@ import { getVersion } from '@tauri-apps/api/app';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { openUrl } from '@tauri-apps/plugin-opener';
-import { platform } from '@tauri-apps/plugin-os';
+import { arch, platform } from '@tauri-apps/plugin-os';
 
 const EXPORT_FILTERS = {
   csv: { name: 'CSV', extensions: ['csv'] },
@@ -57,11 +57,8 @@ export const openHelpDocumentation = () => invoke('open_help_documentation');
 
 export const getAppVersion = () => getVersion();
 
-export const getPlatformName = () => {
-  const current = platform();
-  if (current === 'windows') return 'win32';
-  if (current === 'macos') return 'darwin';
-  return current;
-};
+export const getPlatformName = () => platform();
+
+export const getPlatformArch = () => arch();
 
 export const subscribeDragDrop = (callback) => getCurrentWindow().onDragDropEvent(callback);

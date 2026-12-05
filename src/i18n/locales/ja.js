@@ -55,6 +55,8 @@ export default {
   checkForUpdates: '更新を確認',
   noUpdatesTitle: '利用可能なアップデートはありません',
   noUpdatesMessage: '最新バージョンのDeadHashを使用しています。',
+  noBuildAvailableTitle: '利用可能なビルドがありません',
+  noBuildAvailableMessage: 'このプラットフォーム向けのビルドは利用できません。',
   download: 'ダウンロード',
   cancel: 'キャンセル',
   ok: 'OK',

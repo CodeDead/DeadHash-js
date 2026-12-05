@@ -4,6 +4,7 @@ import { UpdateModal } from './UpdateModal';
 
 export const UpdateCheckModals = ({ result, error, onClearResult, onClearError }) => {
   const { t } = useSettings();
+  const isUnsupportedPlatform = Boolean(result && result.platformSupported === false);
 
   return (
     <>
@@ -11,8 +12,8 @@ export const UpdateCheckModals = ({ result, error, onClearResult, onClearError }
 
       <AlertModal
         opened={Boolean(result && !result.updateAvailable)}
-        title={t.noUpdatesTitle}
-        message={t.noUpdatesMessage}
+        title={isUnsupportedPlatform ? t.noBuildAvailableTitle : t.noUpdatesTitle}
+        message={isUnsupportedPlatform ? t.noBuildAvailableMessage : t.noUpdatesMessage}
         onClose={onClearResult}
       />
 

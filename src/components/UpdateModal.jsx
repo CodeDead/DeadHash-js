@@ -8,7 +8,7 @@ export const UpdateModal = ({ update, onClose }) => {
   if (!update?.updateAvailable) return null;
 
   const handleDownload = () => {
-    if (update.updateUrl) openExternalUrl(update.updateUrl);
+    if (update.downloadUrl) openExternalUrl(update.downloadUrl);
     onClose();
   };
 
@@ -25,10 +25,12 @@ export const UpdateModal = ({ update, onClose }) => {
         <Button variant="default" onClick={onClose}>
           {t.cancel}
         </Button>
-        <Button variant="light" onClick={handleInfo}>
-          {t.information}
-        </Button>
-        <Button onClick={handleDownload}>{t.download}</Button>
+        {update.infoUrl ? (
+          <Button variant="light" onClick={handleInfo}>
+            {t.information}
+          </Button>
+        ) : null}
+        {update.downloadUrl ? <Button onClick={handleDownload}>{t.download}</Button> : null}
       </Group>
     </Modal>
   );

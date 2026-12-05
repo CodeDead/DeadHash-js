@@ -55,6 +55,8 @@ export default {
   checkForUpdates: 'Перевірити оновлення',
   noUpdatesTitle: 'Немає доступних оновлень',
   noUpdatesMessage: 'Ви використовуєте останню версію DeadHash.',
+  noBuildAvailableTitle: 'Збірка недоступна',
+  noBuildAvailableMessage: 'Для цієї платформи немає доступної збірки.',
   download: 'Завантажити',
   cancel: 'Скасувати',
   ok: 'ОК',

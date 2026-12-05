@@ -55,6 +55,8 @@ export default {
   checkForUpdates: 'Проверить обновления',
   noUpdatesTitle: 'Нет доступных обновлений',
   noUpdatesMessage: 'Вы используете последнюю версию DeadHash.',
+  noBuildAvailableTitle: 'Сборка недоступна',
+  noBuildAvailableMessage: 'Для этой платформы нет доступной сборки.',
   download: 'Скачать',
   cancel: 'Отмена',
   ok: 'ОК',

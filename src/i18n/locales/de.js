@@ -55,6 +55,8 @@ export default {
   checkForUpdates: 'Nach Updates suchen',
   noUpdatesTitle: 'Keine Updates verfügbar',
   noUpdatesMessage: 'Sie verwenden die neueste Version von DeadHash.',
+  noBuildAvailableTitle: 'Kein Build verfügbar',
+  noBuildAvailableMessage: 'Für diese Plattform ist kein Build verfügbar.',
   download: 'Herunterladen',
   cancel: 'Abbrechen',
   ok: 'OK',
