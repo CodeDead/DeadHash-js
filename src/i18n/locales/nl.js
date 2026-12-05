@@ -22,6 +22,7 @@ export default {
   showHeaderLanguageButton: 'Taalknop in de kopbalk weergeven',
   showPageHeaders: 'Paginakoppen weergeven',
   cryptography: 'Cryptografie',
+  legacy: 'Verouderd',
   cyclicRedundancyCheck: 'Cyclische redundantiecontrole',
   nonCryptographic: 'Niet-cryptografisch',
   file: 'Bestand',

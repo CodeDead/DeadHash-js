@@ -22,6 +22,7 @@ export default {
   showHeaderLanguageButton: 'ヘッダーに言語ボタンを表示',
   showPageHeaders: 'ページヘッダーを表示',
   cryptography: '暗号化ハッシュ',
+  legacy: 'レガシー',
   cyclicRedundancyCheck: '巡回冗長検査 (CRC)',
   nonCryptographic: '非暗号化ハッシュ',
   file: 'ファイル',

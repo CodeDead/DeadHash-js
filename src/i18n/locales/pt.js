@@ -22,6 +22,7 @@ export default {
   showHeaderLanguageButton: 'Mostrar botão de idioma no cabeçalho',
   showPageHeaders: 'Mostrar cabeçalhos de página',
   cryptography: 'Criptografia',
+  legacy: 'Legado',
   cyclicRedundancyCheck: 'Verificação de redundância cíclica',
   nonCryptographic: 'Não criptográfico',
   file: 'Ficheiro',

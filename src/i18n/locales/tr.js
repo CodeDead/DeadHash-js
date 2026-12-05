@@ -22,6 +22,7 @@ export default {
   showHeaderLanguageButton: 'Başlıkta dil düğmesini göster',
   showPageHeaders: 'Sayfa başlıklarını göster',
   cryptography: 'Kriptografi',
+  legacy: 'Eski',
   cyclicRedundancyCheck: 'Döngüsel artıklık denetimi (CRC)',
   nonCryptographic: 'Kriptografik olmayan',
   file: 'Dosya',

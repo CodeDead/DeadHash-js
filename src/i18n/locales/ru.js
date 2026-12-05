@@ -22,6 +22,7 @@ export default {
   showHeaderLanguageButton: 'Показывать кнопку языка в заголовке',
   showPageHeaders: 'Показывать заголовки страниц',
   cryptography: 'Криптография',
+  legacy: 'Устаревшие',
   cyclicRedundancyCheck: 'Циклический избыточный код (CRC)',
   nonCryptographic: 'Некриптографические',
   file: 'Файл',
