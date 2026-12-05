@@ -1,4 +1,15 @@
-import { Button, Card, Checkbox, Container, Group, Loader, Stack, Textarea } from '@mantine/core';
+import { useRef } from 'react';
+import {
+  Button,
+  Card,
+  Checkbox,
+  Container,
+  Group,
+  Loader,
+  Stack,
+  Text,
+  Textarea,
+} from '@mantine/core';
 import { AlertModal } from '../components/AlertModal';
 import { CompareHashInput } from '../components/CompareHashInput';
 import { ContextMenuArea } from '../components/ContextMenuArea';
@@ -7,10 +18,12 @@ import { HashResultList } from '../components/HashResultList';
 import { PageHeader } from '../components/PageHeader';
 import { useHash } from '../state/hashContext';
 import { useSettings } from '../state/settingsContext';
+import { copyFromInputOrValue, mergePastedText, readClipboardText } from '../utils/clipboard';
 
 const TextHashPage = () => {
   const { t } = useSettings();
   const {
+    hasEnabledAlgorithms,
     text,
     setTextInput,
     setTextComparing,
@@ -19,12 +32,26 @@ const TextHashPage = () => {
     clearText,
     runTextCalculation,
   } = useHash();
+  const textareaRef = useRef(null);
 
-  const handlePasteText = () => {
-    navigator.clipboard.readText().then((clipboardText) => {
-      setTextInput(clipboardText);
+  const handleCopyText = () => {
+    copyFromInputOrValue(textareaRef.current, text.input).catch((error) => {
+      setTextError(String(error));
     });
   };
+
+  const handlePasteText = () => {
+    if (text.loading) return;
+    readClipboardText()
+      .then((clipboardText) => {
+        setTextInput(mergePastedText(textareaRef.current, text.input, clipboardText));
+      })
+      .catch((error) => {
+        setTextError(String(error));
+      });
+  };
+
+  const canClear = Boolean(text.input || text.hashes?.length > 0 || text.compareHash);
 
   return (
     <>
@@ -41,10 +68,12 @@ const TextHashPage = () => {
           <Card withBorder>
             <Stack gap="md">
               <ContextMenuArea
-                onCopy={() => navigator.clipboard.writeText(text.input)}
-                onPaste={handlePasteText}
+                onCopy={handleCopyText}
+                onPaste={text.loading ? undefined : handlePasteText}
               >
                 <Textarea
+                  ref={textareaRef}
+                  aria-label={t.yourTextHere}
                   placeholder={t.yourTextHere}
                   value={text.input}
                   disabled={text.loading}
@@ -62,27 +91,37 @@ const TextHashPage = () => {
               />
 
               {text.comparing ? (
-                <CompareHashInput value={text.compareHash} onChange={setTextCompareHash} />
+                <CompareHashInput
+                  value={text.compareHash}
+                  onChange={setTextCompareHash}
+                  onError={setTextError}
+                />
               ) : null}
             </Stack>
           </Card>
 
+          {!hasEnabledAlgorithms ? (
+            <Text size="sm" c="orange">
+              {t.noAlgorithmsEnabled}
+            </Text>
+          ) : null}
+
           <Group justify="space-between" align="center">
             <Group gap="xs">
+              {canClear && !text.loading ? (
+                <Button variant="default" onClick={clearText}>
+                  {t.clear}
+                </Button>
+              ) : null}
               {text.hashes?.length > 0 ? (
-                <>
-                  <Button variant="default" onClick={clearText}>
-                    {t.clear}
-                  </Button>
-                  <ExportButton hashes={text.hashes} onError={setTextError} />
-                </>
+                <ExportButton hashes={text.hashes} onError={setTextError} />
               ) : null}
             </Group>
 
             {text.loading ? (
               <Loader size="sm" />
             ) : (
-              <Button disabled={!text.input || text.loading} onClick={runTextCalculation}>
+              <Button disabled={!hasEnabledAlgorithms || text.loading} onClick={runTextCalculation}>
                 {t.calculate}
               </Button>
             )}

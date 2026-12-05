@@ -3,11 +3,16 @@ const BYTE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB'];
 export const formatBytes = (bytes) => {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
 
-  const unitIndex = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), BYTE_UNITS.length - 1);
+  const unitIndex = Math.max(
+    0,
+    Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), BYTE_UNITS.length - 1),
+  );
   const value = bytes / 1024 ** unitIndex;
   const formatted =
     unitIndex === 0
-      ? Math.round(value).toString()
+      ? value < 1
+        ? value.toFixed(2)
+        : Math.round(value).toString()
       : value.toFixed(value >= 100 ? 0 : value >= 10 ? 1 : 2);
 
   return `${formatted} ${BYTE_UNITS[unitIndex]}`;
@@ -16,10 +21,15 @@ export const formatBytes = (bytes) => {
 export const formatDuration = (elapsedMs) => {
   if (!Number.isFinite(elapsedMs) || elapsedMs < 0) return '0 ms';
   if (elapsedMs < 1) return '< 1 ms';
-  if (elapsedMs < 1000) return `${Math.round(elapsedMs)} ms`;
+  const roundedMs = Math.round(elapsedMs);
+  if (roundedMs < 1000) return `${roundedMs} ms`;
   if (elapsedMs < 60_000) {
     const seconds = elapsedMs / 1000;
-    return `${seconds.toFixed(seconds >= 10 ? 1 : 2)} s`;
+    const decimals = seconds >= 10 ? 1 : 2;
+    const formattedSeconds = seconds.toFixed(decimals);
+    if (Number(formattedSeconds) < 60) {
+      return `${formattedSeconds} s`;
+    }
   }
   const totalSeconds = Math.round(elapsedMs / 1000);
   const minutes = Math.floor(totalSeconds / 60);

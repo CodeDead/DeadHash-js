@@ -5,6 +5,9 @@ const HEX_PATTERN = /^[0-9a-f]+$/i;
 const ALGORITHMS_BY_KEY = Object.fromEntries(ALL_ALGORITHMS.map((alg) => [alg.key, alg]));
 
 const CANDIDATE_KEYS_BY_HEX_LENGTH = {
+  2: ['crc1', 'crc8'],
+  4: ['crc16'],
+  6: ['crc24'],
   8: ['crc32'],
   16: ['xxh364'],
   32: ['md4', 'md5'],
@@ -50,19 +53,25 @@ export const evaluateComparison = (hashes, rawCompareHash, enabledAlgorithms) =>
       matched: true,
       matchedTypes: matches.map((item) => item.type),
       missingDisabledCandidates: [],
+      missingUncalculatedCandidates: [],
       analysis,
     };
   }
 
   const calculatedTypes = new Set(hashes.map((item) => item.type));
-  const missingDisabledCandidates = analysis.candidates.filter(
-    (alg) => !calculatedTypes.has(alg.label) && enabledAlgorithms && !enabledAlgorithms[alg.key],
-  );
+  const missingCandidates = analysis.candidates.filter((alg) => !calculatedTypes.has(alg.label));
+  const missingDisabledCandidates = enabledAlgorithms
+    ? missingCandidates.filter((alg) => !enabledAlgorithms[alg.key])
+    : [];
+  const missingUncalculatedCandidates = enabledAlgorithms
+    ? missingCandidates.filter((alg) => Boolean(enabledAlgorithms[alg.key]))
+    : [];
 
   return {
     matched: false,
     matchedTypes: [],
     missingDisabledCandidates,
+    missingUncalculatedCandidates,
     analysis,
   };
 };

@@ -53,7 +53,8 @@ const SettingsPage = () => {
   } = useSettings();
   const { algorithms, setAlgorithmEnabled, resetAlgorithms } = useHash();
   const { colorScheme, setColorScheme } = useMantineColorScheme();
-  const { loading, result, error, checkUpdates, clearResult, clearError } = useUpdateCheck();
+  const { loading, result, error, checkUpdates, clearResult, clearError, setError } =
+    useUpdateCheck();
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   const handleResetAll = () => {
@@ -71,6 +72,7 @@ const SettingsPage = () => {
           error={error}
           onClearResult={clearResult}
           onClearError={clearError}
+          onError={setError}
         />
 
         <Stack gap="lg">

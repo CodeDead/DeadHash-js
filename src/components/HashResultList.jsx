@@ -42,15 +42,23 @@ export const HashResultList = ({ hashes, compareHash, stats }) => {
   const comparison = evaluateComparison(hashes, compareHash, algorithms);
   const throughput = stats ? formatThroughput(stats.totalBytes, stats.elapsedMs) : null;
 
-  let mismatchDetail = null;
+  const mismatchDetails = [];
   if (comparison && !comparison.matched) {
     if (!comparison.analysis.isValidHex) {
-      mismatchDetail = t.compareInvalidHex;
-    } else if (comparison.missingDisabledCandidates.length > 0) {
-      const disabledLabels = comparison.missingDisabledCandidates
-        .map((alg) => alg.label)
-        .join(', ');
-      mismatchDetail = t.compareDisabledHint.replace('{x}', disabledLabels);
+      mismatchDetails.push(t.compareInvalidHex);
+    } else {
+      if (comparison.missingUncalculatedCandidates.length > 0) {
+        const uncalculatedLabels = comparison.missingUncalculatedCandidates
+          .map((alg) => alg.label)
+          .join(', ');
+        mismatchDetails.push(t.compareRecalculateHint.replace('{x}', uncalculatedLabels));
+      }
+      if (comparison.missingDisabledCandidates.length > 0) {
+        const disabledLabels = comparison.missingDisabledCandidates
+          .map((alg) => alg.label)
+          .join(', ');
+        mismatchDetails.push(t.compareDisabledHint.replace('{x}', disabledLabels));
+      }
     }
   }
 
@@ -115,11 +123,11 @@ export const HashResultList = ({ hashes, compareHash, stats }) => {
             <Text size="sm" fw={500}>
               {t.compareNoMatch}
             </Text>
-            {mismatchDetail ? (
-              <Text size="xs" mt={4}>
-                {mismatchDetail}
+            {mismatchDetails.map((detail) => (
+              <Text key={detail} size="xs" mt={4}>
+                {detail}
               </Text>
-            ) : null}
+            ))}
           </Alert>
         )
       ) : null}

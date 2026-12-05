@@ -40,6 +40,8 @@ export default {
   compareInvalidHex: 'Geçerli bir onaltılık özet değeri değil',
   compareLengthHint: '{len} onaltılık karakter ({algos})',
   compareDisabledHint: 'Ayarlarda devre dışı: {x}',
+  compareRecalculateHint: 'Ayarlarda etkin — kontrol etmek için yeniden hesaplayın: {x}',
+  noAlgorithmsEnabled: 'Hash hesaplamak için Ayarlarda en az bir algoritma etkinleştirin.',
   calculate: 'Hesapla',
   output: 'Çıktı',
   copy: 'Kopyala',

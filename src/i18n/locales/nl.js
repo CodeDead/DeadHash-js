@@ -40,6 +40,9 @@ export default {
   compareInvalidHex: 'Geen geldige hexadecimale hash',
   compareLengthHint: '{len} hexadecimale tekens ({algos})',
   compareDisabledHint: 'Uitgeschakeld in Instellingen: {x}',
+  compareRecalculateHint: 'Ingeschakeld in Instellingen — bereken opnieuw om te controleren: {x}',
+  noAlgorithmsEnabled:
+    'Schakel ten minste één algoritme in bij Instellingen om hashes te berekenen.',
   calculate: 'Berekenen',
   output: 'Uitvoer',
   copy: 'Kopiëren',

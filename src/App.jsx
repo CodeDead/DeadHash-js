@@ -1,13 +1,14 @@
-import { Suspense, lazy, useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router';
 import { AppShell, Center, Loader, MantineProvider } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
+import { AlertModal } from './components/AlertModal';
 import { AppHeader } from './components/AppHeader';
 import { AppNavbar } from './components/AppNavbar';
 import { DropZone } from './components/DropZone';
 import { UpdateModal } from './components/UpdateModal';
 import { checkForAppUpdates } from './services/updater';
-import { useHash } from './state/hashContext';
+import { useHashActions } from './state/hashContext';
 import { useSettings } from './state/settingsContext';
 
 const FileHashPage = lazy(() => import('./pages/FileHashPage'));
@@ -16,24 +17,31 @@ const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const AboutPage = lazy(() => import('./pages/AboutPage'));
 
 const App = () => {
-  const { canDragDrop, autoUpdate, updateChecked, setUpdateChecked } = useSettings();
-  const { setFilePath } = useHash();
+  const { canDragDrop, autoUpdate, t } = useSettings();
+  const { setFilePath } = useHashActions();
+  const updateCheckedRef = useRef(false);
   const [startupUpdate, setStartupUpdate] = useState(null);
+  const [appError, setAppError] = useState(null);
   const [navOpened, { toggle: toggleNav, close: closeNav }] = useDisclosure(false);
 
   useEffect(() => {
-    if (!autoUpdate || updateChecked) return;
+    if (!autoUpdate || updateCheckedRef.current) return undefined;
 
-    setUpdateChecked(true);
+    updateCheckedRef.current = true;
+    let active = true;
 
     checkForAppUpdates()
       .then((res) => {
-        if (res?.updateAvailable) setStartupUpdate(res);
+        if (active && res?.updateAvailable) setStartupUpdate(res);
       })
       .catch(() => {
         // Silently ignore startup update network errors
       });
-  }, [autoUpdate, updateChecked, setUpdateChecked]);
+
+    return () => {
+      active = false;
+    };
+  }, [autoUpdate]);
 
   return (
     <MantineProvider defaultColorScheme="auto" deduplicateInlineStyles>
@@ -47,10 +55,20 @@ const App = () => {
               <AppHeader navOpened={navOpened} onToggleNav={toggleNav} />
             </AppShell.Header>
             <AppShell.Navbar p="sm">
-              <AppNavbar onNavigate={closeNav} />
+              <AppNavbar onNavigate={closeNav} onError={setAppError} />
             </AppShell.Navbar>
             <AppShell.Main>
-              <UpdateModal update={startupUpdate} onClose={() => setStartupUpdate(null)} />
+              <AlertModal
+                opened={Boolean(appError)}
+                title={t.errorTitle}
+                message={appError}
+                onClose={() => setAppError(null)}
+              />
+              <UpdateModal
+                update={startupUpdate}
+                onClose={() => setStartupUpdate(null)}
+                onError={setAppError}
+              />
               <Suspense
                 fallback={
                   <Center mt="xl">

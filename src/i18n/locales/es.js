@@ -40,6 +40,8 @@ export default {
   compareInvalidHex: 'No es un hash hexadecimal válido',
   compareLengthHint: '{len} caracteres hexadecimales ({algos})',
   compareDisabledHint: 'Deshabilitado en Configuración: {x}',
+  compareRecalculateHint: 'Habilitado en Configuración — vuelve a calcular para comprobar: {x}',
+  noAlgorithmsEnabled: 'Habilita al menos un algoritmo en Configuración para calcular hashes.',
   calculate: 'Calcular',
   output: 'Resultado',
   copy: 'Copiar',

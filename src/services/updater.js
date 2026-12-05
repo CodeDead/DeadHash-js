@@ -1,7 +1,8 @@
-import { getAppVersion, getPlatformArch, getPlatformName } from './tauri';
+import { FALLBACK_APP_VERSION } from '../constants/version.js';
+import { getAppVersion, getPlatformArch, getPlatformName } from './tauri.js';
 
 const VERSION_URL = 'https://api.codedead.com/api/v1/version/83063da3-fd18-4cdb-8165-71ec4e027e05';
-const FALLBACK_VERSION = '2.2.3';
+const UPDATE_TIMEOUT_MS = 10_000;
 
 const ARCH_ALIASES = {
   x86_64: 'x64',
@@ -109,10 +110,30 @@ export const findMatchingPlatform = (platforms, platformName, platformArch) => {
   return pickPreferredEntry(universalMatches);
 };
 
-export const checkForAppUpdates = async () => {
+const safeRead = (fn) => {
+  try {
+    return fn();
+  } catch {
+    return '';
+  }
+};
+
+export const checkForAppUpdates = async ({
+  getVersion = getAppVersion,
+  getPlatform = getPlatformName,
+  getArch = getPlatformArch,
+  fetchImpl = fetch,
+} = {}) => {
+  const signal =
+    typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+      ? AbortSignal.timeout(UPDATE_TIMEOUT_MS)
+      : undefined;
+
   const [currentVersion, response] = await Promise.all([
-    getAppVersion().catch(() => FALLBACK_VERSION),
-    fetch(VERSION_URL),
+    Promise.resolve()
+      .then(() => getVersion())
+      .catch(() => FALLBACK_APP_VERSION),
+    fetchImpl(VERSION_URL, signal ? { signal } : undefined),
   ]);
 
   if (!response.ok) {
@@ -122,17 +143,19 @@ export const checkForAppUpdates = async () => {
   const data = await response.json();
   const remoteVersion = String(data?.semver ?? '').trim();
 
-  if (!remoteVersion) {
+  if (!remoteVersion || !isNewerVersion(currentVersion, remoteVersion)) {
     return {
       updateAvailable: false,
       platformSupported: true,
       downloadUrl: null,
       infoUrl: null,
-      version: currentVersion,
+      version: remoteVersion || currentVersion,
     };
   }
 
-  const platformInfo = findMatchingPlatform(data?.platforms, getPlatformName(), getPlatformArch());
+  const platformName = safeRead(getPlatform);
+  const platformArch = safeRead(getArch);
+  const platformInfo = findMatchingPlatform(data?.platforms, platformName, platformArch);
 
   if (!platformInfo) {
     return {
@@ -145,7 +168,7 @@ export const checkForAppUpdates = async () => {
   }
 
   return {
-    updateAvailable: isNewerVersion(currentVersion, remoteVersion),
+    updateAvailable: true,
     platformSupported: true,
     downloadUrl: platformInfo.downloadUrl ?? null,
     infoUrl: platformInfo.infoUrl ?? null,

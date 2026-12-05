@@ -45,6 +45,7 @@ export const DropZone = ({ children, onDrop, enabled, reRoute }) => {
 
     return () => {
       active = false;
+      setDragging(false);
       unlisten?.();
     };
   }, [enabled, onDrop, reRoute, navigate]);

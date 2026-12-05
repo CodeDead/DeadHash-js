@@ -1,17 +1,30 @@
+import { useRef } from 'react';
 import { Stack, Text, TextInput } from '@mantine/core';
 import { useHash } from '../state/hashContext';
 import { useSettings } from '../state/settingsContext';
+import { copyFromInputOrValue, readClipboardText } from '../utils/clipboard';
 import { analyzeCompareHash } from '../utils/compare';
 import { ContextMenuArea } from './ContextMenuArea';
 
-export const CompareHashInput = ({ value, onChange }) => {
+export const CompareHashInput = ({ value, onChange, onError }) => {
   const { t } = useSettings();
   const { algorithms } = useHash();
+  const inputRef = useRef(null);
+
+  const handleCopy = () => {
+    copyFromInputOrValue(inputRef.current, value).catch((error) => {
+      onError?.(String(error));
+    });
+  };
 
   const handlePaste = () => {
-    navigator.clipboard.readText().then((text) => {
-      onChange(text);
-    });
+    readClipboardText()
+      .then((text) => {
+        onChange(text);
+      })
+      .catch((error) => {
+        onError?.(String(error));
+      });
   };
 
   const analysis = analyzeCompareHash(value, algorithms);
@@ -19,8 +32,9 @@ export const CompareHashInput = ({ value, onChange }) => {
 
   return (
     <Stack gap={4}>
-      <ContextMenuArea onCopy={() => navigator.clipboard.writeText(value)} onPaste={handlePaste}>
+      <ContextMenuArea onCopy={handleCopy} onPaste={handlePaste}>
         <TextInput
+          ref={inputRef}
           w="100%"
           value={value}
           onChange={(e) => onChange(e.currentTarget.value)}

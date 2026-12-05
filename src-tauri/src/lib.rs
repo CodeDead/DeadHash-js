@@ -31,12 +31,24 @@ fn escape_html(input: &str) -> String {
     escaped
 }
 
+fn escape_csv_field(input: &str) -> String {
+    if input.contains([',', '"', '\n', '\r']) {
+        format!("\"{}\"", input.replace('"', "\"\""))
+    } else {
+        input.to_string()
+    }
+}
+
 fn serialize_hashes(format: &str, hashes: &[HashResult]) -> Result<String, String> {
     match format {
         "csv" => {
             let mut csv_content = String::new();
             for item in hashes {
-                csv_content.push_str(&format!("{},{}\n", item.hash_type, item.hash));
+                csv_content.push_str(&format!(
+                    "{},{}\n",
+                    escape_csv_field(&item.hash_type),
+                    escape_csv_field(&item.hash)
+                ));
             }
             Ok(csv_content)
         }
@@ -111,13 +123,12 @@ async fn calculate_file_hash(
     }
 
     let task_cancel = Arc::clone(&cancel_flag);
-    let result = tokio::task::spawn_blocking(move || {
+    let join_result = tokio::task::spawn_blocking(move || {
         hash_file_with_progress(&PathBuf::from(file_path), &options, &task_cancel, |p| {
             let _ = on_progress.send(p);
         })
     })
-    .await
-    .map_err(|err| format!("Hash task failed: {err}"))?;
+    .await;
 
     if let Ok(mut guard) = cancel_state.0.lock()
         && guard
@@ -127,7 +138,7 @@ async fn calculate_file_hash(
         *guard = None;
     }
 
-    result
+    join_result.map_err(|err| format!("Hash task failed: {err}"))?
 }
 
 #[tauri::command]
@@ -174,10 +185,16 @@ fn open_help_documentation(app: tauri::AppHandle) -> Result<(), String> {
         .ok()
         .filter(|path| path.is_file());
 
-    let dev_path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../docs/help.pdf");
+    #[cfg(debug_assertions)]
+    let help_path = resource_path.or_else(|| {
+        let dev_path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../docs/help.pdf");
+        dev_path.is_file().then_some(dev_path)
+    });
 
-    let help_path = resource_path
-        .or_else(|| dev_path.is_file().then_some(dev_path))
+    #[cfg(not(debug_assertions))]
+    let help_path = resource_path;
+
+    let help_path = help_path
         .ok_or_else(|| "Help documentation file (docs/help.pdf) could not be found".to_string())?;
 
     app.opener()
@@ -230,6 +247,8 @@ mod tests {
         );
 
         assert_eq!(escape_html("<a&\"'>"), "&lt;a&amp;&quot;&#39;&gt;");
+        assert_eq!(escape_csv_field("MD5"), "MD5");
+        assert_eq!(escape_csv_field("a,b\"c\nd"), "\"a,b\"\"c\nd\"");
         assert!(serialize_hashes("xml", &sample).is_err());
     }
 }
