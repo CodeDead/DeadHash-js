@@ -56,4 +56,6 @@ export default {
   confirmResetSettings: 'Вы уверены, что хотите сбросить все настройки?',
   toggleNavigation: 'Переключить навигацию',
   dropFilePrompt: 'Перетащите файл для вычисления хешей',
+  virusTotal: 'VirusTotal',
+  openInVirusTotal: 'Открыть в VirusTotal',
 };

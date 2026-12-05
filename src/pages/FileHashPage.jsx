@@ -14,6 +14,7 @@ import { CompareHashInput } from '../components/CompareHashInput';
 import { ExportButton } from '../components/ExportButton';
 import { HashResultList } from '../components/HashResultList';
 import { PageHeader } from '../components/PageHeader';
+import { VirusTotalButton } from '../components/VirusTotalButton';
 import { selectFileDialog } from '../services/tauri';
 import { useHash } from '../state/hashContext';
 import { useSettings } from '../state/settingsContext';
@@ -110,6 +111,7 @@ const FileHashPage = () => {
                     <Button variant="default" onClick={clearFile}>
                       {t.clear}
                     </Button>
+                    <VirusTotalButton hashes={file.hashes} onError={setFileError} />
                     <ExportButton hashes={file.hashes} onError={setFileError} />
                   </>
                 ) : null}

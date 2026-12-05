@@ -56,4 +56,6 @@ export default {
   confirmResetSettings: 'すべての設定をリセットしてもよろしいですか？',
   toggleNavigation: 'ナビゲーションを切り替え',
   dropFilePrompt: 'ファイルをドロップしてハッシュを計算',
+  virusTotal: 'VirusTotal',
+  openInVirusTotal: 'VirusTotalで開く',
 };

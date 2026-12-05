@@ -56,4 +56,6 @@ export default {
   confirmResetSettings: 'Möchten Sie wirklich alle Einstellungen zurücksetzen?',
   toggleNavigation: 'Navigation umschalten',
   dropFilePrompt: 'Datei ablegen, um Hashes zu berechnen',
+  virusTotal: 'VirusTotal',
+  openInVirusTotal: 'In VirusTotal öffnen',
 };

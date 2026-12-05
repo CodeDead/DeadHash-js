@@ -56,4 +56,6 @@ export default {
   confirmResetSettings: 'Voulez-vous vraiment réinitialiser tous les paramètres ?',
   toggleNavigation: 'Afficher ou masquer la navigation',
   dropFilePrompt: 'Déposez un fichier pour calculer ses empreintes',
+  virusTotal: 'VirusTotal',
+  openInVirusTotal: 'Ouvrir dans VirusTotal',
 };
