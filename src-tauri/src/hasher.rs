@@ -18,6 +18,7 @@ use ripemd::Ripemd160;
 use serde::{Deserialize, Serialize};
 use sha1::Sha1;
 use sha2::{Sha224, Sha256, Sha384, Sha512};
+use sha3::{Sha3_256, Sha3_512};
 use twox_hash::XxHash3_64;
 
 const CRC8: Crc<u8> = Crc::<u8>::new(&CRC_8_SMBUS);
@@ -77,6 +78,10 @@ pub struct HashOptions {
     #[serde(default)]
     pub sha512: bool,
     #[serde(default)]
+    pub sha3256: bool,
+    #[serde(default)]
+    pub sha3512: bool,
+    #[serde(default)]
     pub ripemd160: bool,
     #[serde(default)]
     pub blake3: bool,
@@ -124,6 +129,8 @@ enum SingleHasher {
     Sha256(Sha256),
     Sha384(Sha384),
     Sha512(Sha512),
+    Sha3_256(Box<Sha3_256>),
+    Sha3_512(Box<Sha3_512>),
     Ripemd160(Ripemd160),
     Blake3(Box<Blake3Hasher>),
     Crc1(u8),
@@ -144,6 +151,8 @@ impl SingleHasher {
             Self::Sha256(h) => h.update(data),
             Self::Sha384(h) => h.update(data),
             Self::Sha512(h) => h.update(data),
+            Self::Sha3_256(h) => h.update(data),
+            Self::Sha3_512(h) => h.update(data),
             Self::Ripemd160(h) => h.update(data),
             Self::Blake3(h) => {
                 h.update(data);
@@ -189,6 +198,14 @@ impl SingleHasher {
                 hash_type: "SHA-512".into(),
                 hash: encode_hex(&h.finalize()),
             },
+            Self::Sha3_256(h) => HashResult {
+                hash_type: "SHA3-256".into(),
+                hash: encode_hex(&h.finalize()),
+            },
+            Self::Sha3_512(h) => HashResult {
+                hash_type: "SHA3-512".into(),
+                hash: encode_hex(&h.finalize()),
+            },
             Self::Ripemd160(h) => HashResult {
                 hash_type: "RIPEMD-160".into(),
                 hash: encode_hex(&h.finalize()),
@@ -226,7 +243,7 @@ impl SingleHasher {
 }
 
 fn build_hashers(options: &HashOptions) -> Vec<SingleHasher> {
-    let mut hashers = Vec::with_capacity(15);
+    let mut hashers = Vec::with_capacity(17);
     if options.md4 {
         hashers.push(SingleHasher::Md4(Md4::new()));
     }
@@ -247,6 +264,12 @@ fn build_hashers(options: &HashOptions) -> Vec<SingleHasher> {
     }
     if options.sha512 {
         hashers.push(SingleHasher::Sha512(Sha512::new()));
+    }
+    if options.sha3256 {
+        hashers.push(SingleHasher::Sha3_256(Box::new(Sha3_256::new())));
+    }
+    if options.sha3512 {
+        hashers.push(SingleHasher::Sha3_512(Box::new(Sha3_512::new())));
     }
     if options.ripemd160 {
         hashers.push(SingleHasher::Ripemd160(Ripemd160::new()));
@@ -504,6 +527,8 @@ mod tests {
             sha256: true,
             sha384: true,
             sha512: true,
+            sha3256: true,
+            sha3512: true,
             ripemd160: true,
             blake3: true,
             crc1: true,
@@ -544,6 +569,14 @@ mod tests {
         assert_eq!(
             find("SHA-512"),
             "9b71d224bd62f3785d96d46ad3ea3d73319bfbc2890caadae2dff72519673ca72323c3d99ba5c11d7c7acc6e14b8c5da0c4663475c2e5c3adef46f73bcdec043"
+        );
+        assert_eq!(
+            find("SHA3-256"),
+            "3338be694f50c5f338814986cdf0686453a888b84f424d792af4b9202398f392"
+        );
+        assert_eq!(
+            find("SHA3-512"),
+            "75d527c368f2efe848ecf6b073a36767800805e9eef2b1857d5f984f036eb6df891d75f72d9b154518c1cd58835286d1da9a38deba3de98b5a53e5ed78a84976"
         );
         assert_eq!(
             find("RIPEMD-160"),
@@ -653,6 +686,22 @@ mod tests {
         let _ = std::fs::remove_file(&path);
 
         let empty_hashes = hash_bytes(b"", &all_options());
+        assert_eq!(
+            empty_hashes
+                .iter()
+                .find(|r| r.hash_type == "SHA3-256")
+                .map(|r| r.hash.as_str()),
+            Some("a7ffc6f8bf1ed76651c14756a061d662f580ff4de43b49fa82d80a4b80f8434a")
+        );
+        assert_eq!(
+            empty_hashes
+                .iter()
+                .find(|r| r.hash_type == "SHA3-512")
+                .map(|r| r.hash.as_str()),
+            Some(
+                "a69f73cca23a9ac5c8b567dc185a756e97c982164fe25859e0d1dcc1475c80a615b2123af1f5f94c11e3e9402c3ac558f500199d95b6d3e301758586281dcd26"
+            )
+        );
         assert_eq!(
             empty_hashes
                 .iter()

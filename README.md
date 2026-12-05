@@ -15,6 +15,8 @@ DeadHash is a free and open-source desktop utility to calculate file and text ha
 - SHA-256
 - SHA-384
 - SHA-512
+- SHA3-256
+- SHA3-512
 - RIPEMD-160
 - BLAKE3
 - CRC1
