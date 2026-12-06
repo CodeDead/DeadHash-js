@@ -1,6 +1,6 @@
 [package]
 name = "deadhash"
-version = "3.0.0-beta.3"
+version = "3.0.0"
 description = "File and text hash calculator"
 authors = ["CodeDead <admin@codedead.com>"]
 license = "GPL-3.0-only"

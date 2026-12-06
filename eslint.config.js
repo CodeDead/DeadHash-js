@@ -6,7 +6,16 @@ import prettierConfig from 'eslint-config-prettier';
 
 export default [
   {
-    ignores: ['dist', 'build', 'src-tauri', '.yarn', 'node_modules'],
+    ignores: [
+      'dist',
+      'build',
+      'src-tauri',
+      '.yarn',
+      'node_modules',
+      '.flatpak-builder',
+      'builddir',
+      'repo',
+    ],
   },
   js.configs.recommended,
   {
