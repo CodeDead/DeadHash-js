@@ -54,6 +54,7 @@ const SettingsPage = () => {
     resetSettings,
   } = useSettings();
   const showUpdateControls = isFlatpakResolved && !isFlatpak;
+  const showDragDropControl = isFlatpakResolved && !isFlatpak;
   const { algorithms } = useHashAlgorithms();
   const { setAlgorithmEnabled, resetAlgorithms } = useHashActions();
   const { colorScheme, setColorScheme } = useMantineColorScheme();
@@ -95,11 +96,13 @@ const SettingsPage = () => {
                     label={t.autoUpdate}
                   />
                 ) : null}
-                <Checkbox
-                  checked={canDragDrop}
-                  onChange={(e) => setCanDragDrop(e.currentTarget.checked)}
-                  label={t.dragAndDrop}
-                />
+                {showDragDropControl ? (
+                  <Checkbox
+                    checked={canDragDrop}
+                    onChange={(e) => setCanDragDrop(e.currentTarget.checked)}
+                    label={t.dragAndDrop}
+                  />
+                ) : null}
                 <Checkbox
                   checked={showHeaderThemeButton}
                   onChange={(e) => setShowHeaderThemeButton(e.currentTarget.checked)}

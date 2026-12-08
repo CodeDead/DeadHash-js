@@ -9,7 +9,11 @@ import {
   parseFileOutcome,
   parseTextOutcome,
 } from '../src/state/hashState.js';
-import { DEFAULT_SETTINGS, loadInitialSettings } from '../src/state/settingsState.js';
+import {
+  DEFAULT_SETTINGS,
+  loadInitialSettings,
+  shouldEnableDragDrop,
+} from '../src/state/settingsState.js';
 
 const createMemoryStorage = (initial = {}) => {
   const map = new Map(Object.entries(initial));
@@ -103,4 +107,23 @@ test('hash outcome parsers and initial algorithm loader handle completed and can
   assert.equal(algorithms.sha256, false);
   assert.equal(algorithms.xxh364, true);
   assert.equal(algorithms.md5, true);
+});
+
+test('shouldEnableDragDrop suppresses drag-and-drop until Flatpak detection resolves and inside Flatpak', () => {
+  assert.equal(
+    shouldEnableDragDrop({ canDragDrop: true, isFlatpak: false, isFlatpakResolved: false }),
+    false,
+  );
+  assert.equal(
+    shouldEnableDragDrop({ canDragDrop: true, isFlatpak: true, isFlatpakResolved: true }),
+    false,
+  );
+  assert.equal(
+    shouldEnableDragDrop({ canDragDrop: false, isFlatpak: false, isFlatpakResolved: true }),
+    false,
+  );
+  assert.equal(
+    shouldEnableDragDrop({ canDragDrop: true, isFlatpak: false, isFlatpakResolved: true }),
+    true,
+  );
 });
