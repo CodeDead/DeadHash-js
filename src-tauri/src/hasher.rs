@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 use sha1::Sha1;
 use sha2::{Sha224, Sha256, Sha384, Sha512};
 use sha3::{Sha3_256, Sha3_512};
-use twox_hash::{XxHash3_64, XxHash32};
+use twox_hash::{XxHash3_64, XxHash3_128, XxHash32};
 
 const CRC8: Crc<u8, Table<16>> = Crc::<u8, Table<16>>::new(&CRC_8_SMBUS);
 const CRC16: Crc<u16, Table<16>> = Crc::<u16, Table<16>>::new(&CRC_16_ARC);
@@ -107,6 +107,8 @@ pub struct HashOptions {
     pub xxh32: bool,
     #[serde(default)]
     pub xxh364: bool,
+    #[serde(default)]
+    pub xxh3128: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -157,6 +159,7 @@ enum SingleHasher {
     Crc32(Crc32Hasher),
     Xxh32(XxHash32),
     Xxh3_64(Box<XxHash3_64>),
+    Xxh3_128(Box<XxHash3_128>),
 }
 
 impl SingleHasher {
@@ -180,7 +183,8 @@ impl SingleHasher {
             | Self::Crc24(_)
             | Self::Crc32(_)
             | Self::Xxh32(_)
-            | Self::Xxh3_64(_) => 1,
+            | Self::Xxh3_64(_)
+            | Self::Xxh3_128(_) => 1,
         }
     }
 
@@ -210,6 +214,7 @@ impl SingleHasher {
             Self::Crc32(h) => h.update(data),
             Self::Xxh32(h) => h.write(data),
             Self::Xxh3_64(h) => h.write(data),
+            Self::Xxh3_128(h) => h.write(data),
         }
     }
 
@@ -295,12 +300,16 @@ impl SingleHasher {
                 hash_type: "XXH3-64".into(),
                 hash: format!("{:016x}", h.finish()),
             },
+            Self::Xxh3_128(h) => HashResult {
+                hash_type: "XXH3-128".into(),
+                hash: format!("{:032x}", h.finish_128()),
+            },
         }
     }
 }
 
 fn build_hashers(options: &HashOptions) -> Vec<SingleHasher> {
-    let mut hashers = Vec::with_capacity(20);
+    let mut hashers = Vec::with_capacity(21);
     if options.sha224 {
         hashers.push(SingleHasher::Sha224(Sha224::new()));
     }
@@ -360,6 +369,9 @@ fn build_hashers(options: &HashOptions) -> Vec<SingleHasher> {
     }
     if options.xxh364 {
         hashers.push(SingleHasher::Xxh3_64(Box::new(XxHash3_64::new())));
+    }
+    if options.xxh3128 {
+        hashers.push(SingleHasher::Xxh3_128(Box::new(XxHash3_128::new())));
     }
     hashers
 }
@@ -947,6 +959,7 @@ mod tests {
             crc32: true,
             xxh32: true,
             xxh364: true,
+            xxh3128: true,
         }
     }
 
@@ -977,6 +990,7 @@ mod tests {
                 "CRC32",
                 "XXH32",
                 "XXH3-64",
+                "XXH3-128",
             ]
         );
         let find = |kind: &str| {
@@ -1037,6 +1051,7 @@ mod tests {
         assert_eq!(find("CRC32"), "3610a686");
         assert_eq!(find("XXH32"), "fb0077f9");
         assert_eq!(find("XXH3-64"), "9555e8555c62dcfd");
+        assert_eq!(find("XXH3-128"), "b5e9c1ad071b3e7fc779cfaa5e523818");
     }
 
     #[test]
@@ -1186,6 +1201,13 @@ mod tests {
                 .find(|r| r.hash_type == "XXH3-64")
                 .map(|r| r.hash.as_str()),
             Some("2d06800538d394c2")
+        );
+        assert_eq!(
+            empty_hashes
+                .iter()
+                .find(|r| r.hash_type == "XXH3-128")
+                .map(|r| r.hash.as_str()),
+            Some("99aa06d3014798d86001c324468d497f")
         );
         match outcome {
             FileHashOutcome::Completed {
