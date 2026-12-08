@@ -6,6 +6,8 @@
 ![GitHub](https://img.shields.io/github/license/CodeDead/DeadHash-Js)
 ![GitHub all releases](https://img.shields.io/github/downloads/CodeDead/DeadHash-js/total)
 
+<a href="https://flathub.org/apps/com.codedead.deadhash"><img height="50" alt="Get it on Flathub" src="https://flathub.org/api/badge?svg&amp;locale=en"/></a>
+
 DeadHash is a free and open-source desktop utility to calculate file and text hashes and checksums. The following calculations are supported:
 
 - SHA-224
