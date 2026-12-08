@@ -105,8 +105,12 @@ test('hash outcome parsers and initial algorithm loader handle completed and can
   const storage = createMemoryStorage({ sha256: 'false', xxh364: 'true' });
   const algorithms = loadInitialAlgorithms(storage);
   assert.equal(algorithms.sha256, false);
+  assert.equal(algorithms.xxh32, false);
   assert.equal(algorithms.xxh364, true);
   assert.equal(algorithms.md5, true);
+
+  const storageWithXxh32 = createMemoryStorage({ xxh32: 'true' });
+  assert.equal(loadInitialAlgorithms(storageWithXxh32).xxh32, true);
 });
 
 test('shouldEnableDragDrop suppresses drag-and-drop until Flatpak detection resolves and inside Flatpak', () => {
