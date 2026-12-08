@@ -18,7 +18,11 @@ test('analyzeCompareHash recognizes all CRC and cryptographic hex lengths', () =
   );
   assert.deepEqual(
     analyzeCompareHash('00000000', DEFAULT_ALGORITHM_OPTIONS).candidates.map((a) => a.key),
-    ['crc32'],
+    ['crc32', 'xxh32'],
+  );
+  assert.deepEqual(
+    analyzeCompareHash('2d06800538d394c2', DEFAULT_ALGORITHM_OPTIONS).candidates.map((a) => a.key),
+    ['xxh364'],
   );
   assert.equal(analyzeCompareHash('zzzz', DEFAULT_ALGORITHM_OPTIONS).isValidHex, false);
 });
@@ -48,6 +52,13 @@ test('evaluateComparison matches case-insensitively and flags disabled vs uncalc
   assert.deepEqual(
     crc16Mismatch.missingDisabledCandidates.map((a) => a.key),
     ['crc16'],
+  );
+
+  const xxh32Mismatch = evaluateComparison(hashes, 'fb0077f9', DEFAULT_ALGORITHM_OPTIONS);
+  assert.equal(xxh32Mismatch.matched, false);
+  assert.deepEqual(
+    xxh32Mismatch.missingDisabledCandidates.map((a) => a.key),
+    ['xxh32'],
   );
 });
 

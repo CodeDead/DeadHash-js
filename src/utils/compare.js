@@ -8,7 +8,7 @@ const CANDIDATE_KEYS_BY_HEX_LENGTH = {
   2: ['crc1', 'crc8'],
   4: ['crc16'],
   6: ['crc24'],
-  8: ['crc32'],
+  8: ['crc32', 'xxh32'],
   16: ['xxh364'],
   32: ['md4', 'md5'],
   40: ['sha1', 'ripemd160'],
