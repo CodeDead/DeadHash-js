@@ -12,6 +12,7 @@ import FileHashPage from './pages/FileHashPage';
 import { checkForAppUpdates, shouldCheckForUpdates } from './services/updater';
 import { useHashActions } from './state/hashContext';
 import { useSettings } from './state/settingsContext';
+import { shouldEnableDragDrop } from './state/settingsState';
 
 const TextHashPage = lazy(() => import('./pages/TextHashPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
@@ -20,6 +21,11 @@ const AboutPage = lazy(() => import('./pages/AboutPage'));
 const App = () => {
   const { canDragDrop, autoUpdate, isFlatpak, isFlatpakResolved, t } = useSettings();
   const { setFilePath } = useHashActions();
+  const dragDropEnabled = shouldEnableDragDrop({
+    canDragDrop,
+    isFlatpak,
+    isFlatpakResolved,
+  });
   const initialAutoUpdateRef = useRef(autoUpdate);
   const updateCheckedRef = useRef(false);
   const [startupUpdate, setStartupUpdate] = useState(null);
@@ -63,7 +69,7 @@ const App = () => {
     <MantineProvider defaultColorScheme="auto" deduplicateInlineStyles>
       <ErrorBoundary title={t.errorTitle} reloadLabel={t.reload}>
         <BrowserRouter>
-          <DropZone enabled={canDragDrop} onDrop={setFilePath} reRoute="/file">
+          <DropZone enabled={dragDropEnabled} onDrop={setFilePath} reRoute="/file">
             <AppShell
               header={{ height: 56 }}
               navbar={{ width: 240, breakpoint: 'sm', collapsed: { mobile: !navOpened } }}

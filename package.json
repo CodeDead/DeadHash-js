@@ -25,7 +25,7 @@
   "dependencies": {
     "@mantine/core": "^9.9.0",
     "@mantine/hooks": "^9.9.0",
-    "@tabler/icons-react": "^3.55.0",
+    "@tabler/icons-react": "^3.56.0",
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-dialog": "^2.9.0",
     "@tauri-apps/plugin-opener": "^2.7.3",
@@ -39,7 +39,7 @@
     "@tauri-apps/cli": "^2.13.0",
     "@vitejs/plugin-react": "^6.3.1",
     "eslint": "^10.16.0",
-    "eslint-config-prettier": "^10.1.9",
+    "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.8",
     "globals": "^17.15.0",
@@ -47,7 +47,7 @@
     "postcss-preset-mantine": "^1.18.0",
     "postcss-simple-vars": "^7.0.1",
     "prettier": "^3.10.2",
-    "vite": "^8.4.1"
+    "vite": "^8.4.2"
   },
   "packageManager": "yarn@4.19.0"
 }

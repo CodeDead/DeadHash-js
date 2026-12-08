@@ -57,3 +57,6 @@ export const loadInitialSettings = (storage) => ({
   uppercaseHashes: readStoredBoolean('uppercaseHashes', DEFAULT_SETTINGS.uppercaseHashes, storage),
   exportFormat: loadInitialExportFormat(storage),
 });
+
+export const shouldEnableDragDrop = ({ canDragDrop, isFlatpak, isFlatpakResolved }) =>
+  Boolean(canDragDrop && isFlatpakResolved && !isFlatpak);
