@@ -51,6 +51,7 @@ export const CRC_ALGORITHMS = [
 export const NON_CRYPTO_ALGORITHMS = [
   { key: 'xxh32', label: 'XXH32', defaultEnabled: false },
   { key: 'xxh364', label: 'XXH3-64', defaultEnabled: false },
+  { key: 'xxh3128', label: 'XXH3-128', defaultEnabled: false },
 ];
 
 export const ALL_ALGORITHMS = [...CRYPTO_ALGORITHMS, ...CRC_ALGORITHMS, ...NON_CRYPTO_ALGORITHMS];

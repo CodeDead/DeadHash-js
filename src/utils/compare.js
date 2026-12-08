@@ -10,7 +10,7 @@ const CANDIDATE_KEYS_BY_HEX_LENGTH = {
   6: ['crc24'],
   8: ['crc32', 'xxh32'],
   16: ['xxh364'],
-  32: ['md4', 'md5'],
+  32: ['md4', 'md5', 'xxh3128'],
   40: ['sha1', 'ripemd160'],
   56: ['sha224'],
   64: ['sha256', 'sha3256', 'blake2s256', 'blake3'],
