@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DEFAULT_ALGORITHM_OPTIONS } from '../src/constants/algorithms.js';
-import { analyzeCompareHash, evaluateComparison } from '../src/utils/compare.js';
+import {
+  analyzeCompareHash,
+  evaluateComparison,
+  evaluateMultiFileComparison,
+} from '../src/utils/compare.js';
 
 test('analyzeCompareHash recognizes all CRC and cryptographic hex lengths', () => {
   assert.deepEqual(
@@ -102,4 +106,42 @@ test('analyzeCompareHash and evaluateComparison normalize 0x prefixes and whites
       .isValidHex,
     false,
   );
+});
+
+test('evaluateMultiFileComparison highlights matched files, skips errors, and reports mismatch hints', () => {
+  const results = [
+    {
+      status: 'completed',
+      path: '/tmp/one.bin',
+      hashes: [{ type: 'CRC32', hash: '05a1b2c3' }],
+    },
+    {
+      status: 'error',
+      path: '/tmp/broken.bin',
+      error: 'Permission denied',
+    },
+    {
+      status: 'completed',
+      path: '/tmp/two.bin',
+      hashes: [{ type: 'CRC32', hash: '05a1b2c3' }],
+    },
+  ];
+
+  const matched = evaluateMultiFileComparison(results, '05A1B2C3', DEFAULT_ALGORITHM_OPTIONS);
+  assert.equal(matched.matched, true);
+  assert.equal(matched.matchedCount, 2);
+  assert.deepEqual(matched.matchedTypes, ['CRC32']);
+  assert.equal(matched.matchesByPath.get('/tmp/one.bin')?.has('CRC32'), true);
+  assert.equal(matched.matchesByPath.get('/tmp/two.bin')?.has('CRC32'), true);
+  assert.equal(matched.matchesByPath.has('/tmp/broken.bin'), false);
+
+  const mismatch = evaluateMultiFileComparison(results, 'bb3d', DEFAULT_ALGORITHM_OPTIONS);
+  assert.equal(mismatch.matched, false);
+  assert.equal(mismatch.matchedCount, 0);
+  assert.deepEqual(
+    mismatch.missingDisabledCandidates.map((a) => a.key),
+    ['crc16'],
+  );
+
+  assert.equal(evaluateMultiFileComparison([], '05a1b2c3', DEFAULT_ALGORITHM_OPTIONS), null);
 });

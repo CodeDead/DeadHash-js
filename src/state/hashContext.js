@@ -4,6 +4,8 @@ export const HashActionsContext = createContext(null);
 export const HashAlgorithmsContext = createContext(null);
 export const HashFileContext = createContext(null);
 export const HashFileProgressContext = createContext(null);
+export const HashFilesContext = createContext(null);
+export const HashFilesProgressContext = createContext(null);
 export const HashTextContext = createContext(null);
 
 export const useHashActions = () => {
@@ -31,6 +33,16 @@ export const useHashFile = () => {
 };
 
 export const useHashFileProgress = () => useContext(HashFileProgressContext);
+
+export const useHashFiles = () => {
+  const context = useContext(HashFilesContext);
+  if (!context) {
+    throw new Error('useHashFiles must be used within HashProvider');
+  }
+  return context;
+};
+
+export const useHashFilesProgress = () => useContext(HashFilesProgressContext);
 
 export const useHashText = () => {
   const context = useContext(HashTextContext);

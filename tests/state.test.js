@@ -6,8 +6,11 @@ import {
   finishCalculation,
   invalidateCalculation,
   loadInitialAlgorithms,
+  mergeFilePaths,
   parseFileOutcome,
+  parseFilesOutcome,
   parseTextOutcome,
+  removeFilePath,
 } from '../src/state/hashState.js';
 import {
   DEFAULT_SETTINGS,
@@ -132,5 +135,68 @@ test('shouldEnableDragDrop suppresses drag-and-drop until Flatpak detection reso
   assert.equal(
     shouldEnableDragDrop({ canDragDrop: true, isFlatpak: false, isFlatpakResolved: true }),
     true,
+  );
+});
+
+test('mergeFilePaths and removeFilePath maintain order, deduplicate, and handle invalid inputs', () => {
+  assert.deepEqual(mergeFilePaths(['/a.txt', '/b.txt'], ['/b.txt', '/c.txt', '', null, '/a.txt']), [
+    '/a.txt',
+    '/b.txt',
+    '/c.txt',
+  ]);
+  assert.deepEqual(mergeFilePaths(null, ['/only.txt']), ['/only.txt']);
+  assert.deepEqual(removeFilePath(['/a.txt', '/b.txt', '/c.txt'], '/b.txt'), ['/a.txt', '/c.txt']);
+  assert.deepEqual(removeFilePath(null, '/a.txt'), []);
+});
+
+test('parseFilesOutcome handles cancelled, completed, and mixed error batch payloads', () => {
+  assert.deepEqual(parseFilesOutcome({ status: 'cancelled' }), {
+    cancelled: true,
+    results: null,
+    stats: null,
+  });
+
+  assert.deepEqual(
+    parseFilesOutcome({
+      status: 'completed',
+      results: [
+        {
+          status: 'completed',
+          path: '/tmp/a.bin',
+          hashes: [{ type: 'MD5', hash: 'abc' }],
+          totalBytes: 42,
+          elapsedMs: 1.5,
+        },
+        {
+          status: 'error',
+          path: '/tmp/missing.bin',
+          error: 'Failed to open file',
+        },
+      ],
+      totalBytes: 42,
+      elapsedMs: 2.0,
+    }),
+    {
+      cancelled: false,
+      results: [
+        {
+          status: 'completed',
+          path: '/tmp/a.bin',
+          hashes: [{ type: 'MD5', hash: 'abc' }],
+          stats: { totalBytes: 42, elapsedMs: 1.5 },
+        },
+        {
+          status: 'error',
+          path: '/tmp/missing.bin',
+          error: 'Failed to open file',
+        },
+      ],
+      stats: {
+        totalBytes: 42,
+        elapsedMs: 2.0,
+        completedCount: 1,
+        errorCount: 1,
+      },
+    },
   );
 });

@@ -6,7 +6,7 @@ import IconChevronDown from '@tabler/icons-react/icons/IconChevronDown';
 import IconFileCode from '@tabler/icons-react/icons/IconFileCode';
 import IconFileSpreadsheet from '@tabler/icons-react/icons/IconFileSpreadsheet';
 import IconFileText from '@tabler/icons-react/icons/IconFileText';
-import { exportHashes } from '../services/tauri';
+import { exportHashes, exportMultiFileHashes } from '../services/tauri';
 import { useSettings } from '../state/settingsContext';
 import { formatHashesCase } from '../utils/format';
 
@@ -19,14 +19,16 @@ const EXPORT_FORMATS = [
 
 const EXPORT_FORMAT_LIST = EXPORT_FORMATS.map(({ label }) => label).join(', ');
 
-export const ExportButton = ({ hashes, onError }) => {
+export const ExportButton = ({ hashes, entries, onError }) => {
   const { t, uppercaseHashes, exportFormat, setExportFormat } = useSettings();
   const [exporting, setExporting] = useState(false);
-  const [exportedHashesRef, setExportedHashesRef] = useState(null);
+  const [exportedTargetRef, setExportedTargetRef] = useState(null);
   const exportingRef = useRef(false);
   const mountedRef = useRef(true);
   const feedbackTimerRef = useRef(null);
-  const exported = Boolean(hashes && exportedHashesRef === hashes);
+  const isMultiFile = Array.isArray(entries) && entries.length > 0;
+  const activeTarget = isMultiFile ? entries : hashes;
+  const exported = Boolean(activeTarget && exportedTargetRef === activeTarget);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -37,24 +39,30 @@ export const ExportButton = ({ hashes, onError }) => {
   }, []);
 
   const handleExport = async (targetFormat = exportFormat) => {
-    if (!hashes?.length || exportingRef.current) return;
-    const targetHashes = hashes;
+    if (!activeTarget?.length || exportingRef.current) return;
+    const targetRef = activeTarget;
     exportingRef.current = true;
     setExporting(true);
-    setExportedHashesRef(null);
+    setExportedTargetRef(null);
     if (feedbackTimerRef.current) {
       clearTimeout(feedbackTimerRef.current);
       feedbackTimerRef.current = null;
     }
     try {
-      const saved = await exportHashes(
-        targetFormat,
-        formatHashesCase(targetHashes, uppercaseHashes),
-      );
+      const saved = isMultiFile
+        ? await exportMultiFileHashes(
+            targetFormat,
+            targetRef.map((entry) => ({
+              fileName: entry.fileName,
+              filePath: entry.filePath,
+              hashes: formatHashesCase(entry.hashes, uppercaseHashes),
+            })),
+          )
+        : await exportHashes(targetFormat, formatHashesCase(targetRef, uppercaseHashes));
       if (saved && mountedRef.current) {
-        setExportedHashesRef(targetHashes);
+        setExportedTargetRef(targetRef);
         feedbackTimerRef.current = setTimeout(() => {
-          if (mountedRef.current) setExportedHashesRef(null);
+          if (mountedRef.current) setExportedTargetRef(null);
         }, 1500);
       }
     } catch (error) {
