@@ -86,3 +86,64 @@ export const evaluateComparison = (hashes, rawCompareHash, enabledAlgorithms) =>
     analysis,
   };
 };
+
+export const evaluateMultiFileComparison = (results, rawCompareHash, enabledAlgorithms) => {
+  const completedItems = Array.isArray(results)
+    ? results.filter((item) => item?.status === 'completed' && item.hashes?.length > 0)
+    : [];
+  const analysis = analyzeCompareHash(rawCompareHash, enabledAlgorithms);
+  if (!analysis || completedItems.length === 0) return null;
+
+  const matchesByPath = new Map();
+  const matchedTypes = [];
+  const seenTypes = new Set();
+
+  for (const item of completedItems) {
+    const itemResult = evaluateComparison(item.hashes, rawCompareHash, enabledAlgorithms);
+    if (itemResult?.matched) {
+      matchesByPath.set(item.path, new Set(itemResult.matchedTypes));
+      for (const type of itemResult.matchedTypes) {
+        if (!seenTypes.has(type)) {
+          seenTypes.add(type);
+          matchedTypes.push(type);
+        }
+      }
+    }
+  }
+
+  if (matchesByPath.size > 0) {
+    return {
+      matched: true,
+      matchedCount: matchesByPath.size,
+      matchedTypes,
+      matchesByPath,
+      missingDisabledCandidates: [],
+      missingUncalculatedCandidates: [],
+      analysis,
+    };
+  }
+
+  const calculatedTypes = new Set();
+  for (const item of completedItems) {
+    for (const hashItem of item.hashes) {
+      calculatedTypes.add(hashItem.type);
+    }
+  }
+  const missingCandidates = analysis.candidates.filter((alg) => !calculatedTypes.has(alg.label));
+  const missingDisabledCandidates = enabledAlgorithms
+    ? missingCandidates.filter((alg) => !enabledAlgorithms[alg.key])
+    : [];
+  const missingUncalculatedCandidates = enabledAlgorithms
+    ? missingCandidates.filter((alg) => Boolean(enabledAlgorithms[alg.key]))
+    : [];
+
+  return {
+    matched: false,
+    matchedCount: 0,
+    matchedTypes: [],
+    matchesByPath,
+    missingDisabledCandidates,
+    missingUncalculatedCandidates,
+    analysis,
+  };
+};

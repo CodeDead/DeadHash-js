@@ -14,13 +14,14 @@ import { useHashActions } from './state/hashContext';
 import { useSettings } from './state/settingsContext';
 import { shouldEnableDragDrop } from './state/settingsState';
 
+const FilesHashPage = lazy(() => import('./pages/FilesHashPage'));
 const TextHashPage = lazy(() => import('./pages/TextHashPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const AboutPage = lazy(() => import('./pages/AboutPage'));
 
 const App = () => {
   const { canDragDrop, autoUpdate, isFlatpak, isFlatpakResolved, t } = useSettings();
-  const { setFilePath } = useHashActions();
+  const { setFilePath, addFilesPaths } = useHashActions();
   const dragDropEnabled = shouldEnableDragDrop({
     canDragDrop,
     isFlatpak,
@@ -69,7 +70,13 @@ const App = () => {
     <MantineProvider defaultColorScheme="auto" deduplicateInlineStyles>
       <ErrorBoundary title={t.errorTitle} reloadLabel={t.reload}>
         <BrowserRouter>
-          <DropZone enabled={dragDropEnabled} onDrop={setFilePath} reRoute="/file">
+          <DropZone
+            enabled={dragDropEnabled}
+            onDropSingle={setFilePath}
+            onDropMultiple={addFilesPaths}
+            singleRoute="/file"
+            multipleRoute="/files"
+          >
             <AppShell
               header={{ height: 56 }}
               navbar={{ width: 240, breakpoint: 'sm', collapsed: { mobile: !navOpened } }}
@@ -102,6 +109,7 @@ const App = () => {
                   <Routes>
                     <Route path="/" element={<FileHashPage />} />
                     <Route path="/file" element={<FileHashPage />} />
+                    <Route path="/files" element={<FilesHashPage />} />
                     <Route path="/text" element={<TextHashPage />} />
                     <Route path="/settings" element={<SettingsPage />} />
                     <Route path="/about" element={<AboutPage />} />

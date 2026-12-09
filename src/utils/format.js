@@ -94,3 +94,24 @@ export const formatHashesForClipboard = (hashes, uppercase = false) =>
   formatHashesCase(hashes, uppercase)
     .map((item) => `${item.type}: ${item.hash}`)
     .join('\n');
+
+export const getFileNameFromPath = (filePath) => {
+  if (typeof filePath !== 'string') return '';
+  const trimmed = filePath.replace(/[\\/]+$/, '');
+  if (!trimmed) return filePath;
+  const parts = trimmed.split(/[\\/]/);
+  return parts[parts.length - 1] || trimmed;
+};
+
+export const formatMultiFileHashesForClipboard = (entries, uppercase = false) => {
+  if (!Array.isArray(entries) || entries.length === 0) return '';
+  return entries
+    .filter((entry) => entry?.hashes?.length > 0)
+    .map((entry) => {
+      const path = entry.filePath ?? entry.path ?? '';
+      const name = entry.fileName || getFileNameFromPath(path);
+      const header = path && path !== name ? `${name} (${path})` : name || path;
+      return `${header}\n${formatHashesForClipboard(entry.hashes, uppercase)}`;
+    })
+    .join('\n\n');
+};

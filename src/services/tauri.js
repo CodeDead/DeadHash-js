@@ -25,6 +25,16 @@ export const calculateFileHash = (filePath, options, onProgress, calcId) => {
 
 export const cancelFileHash = (calcId = null) => invoke('cancel_file_hash', { calcId });
 
+export const calculateFilesHash = (filePaths, options, onProgress, calcId) => {
+  const channel = new Channel();
+  channel.onmessage = (progress) => {
+    onProgress?.(progress);
+  };
+  return invoke('calculate_files_hash', { filePaths, options, calcId, onProgress: channel });
+};
+
+export const cancelFilesHash = (calcId = null) => invoke('cancel_files_hash', { calcId });
+
 export const calculateTextHash = (text, options, calcId) =>
   invoke('calculate_text_hash', { text, options, calcId });
 
@@ -38,6 +48,17 @@ export const selectFileDialog = async () => {
   return typeof selected === 'string' ? selected : null;
 };
 
+export const selectMultipleFilesDialog = async () => {
+  const selected = await open({
+    multiple: true,
+    directory: false,
+  });
+  if (Array.isArray(selected)) {
+    return selected.filter((path) => typeof path === 'string' && path.length > 0);
+  }
+  return typeof selected === 'string' && selected.length > 0 ? [selected] : [];
+};
+
 export const exportHashes = async (format, hashes) => {
   if (!SUPPORTED_EXPORT_FORMATS.has(format)) {
     throw new Error(`Unsupported export format: ${format}`);
@@ -46,6 +67,16 @@ export const exportHashes = async (format, hashes) => {
   const dateStamp = getLocalDateStamp();
   const defaultFileName = `DeadHash-Export-${dateStamp}.${format}`;
   return invoke('export_hashes', { format, defaultFileName, hashes });
+};
+
+export const exportMultiFileHashes = async (format, entries) => {
+  if (!SUPPORTED_EXPORT_FORMATS.has(format)) {
+    throw new Error(`Unsupported export format: ${format}`);
+  }
+
+  const dateStamp = getLocalDateStamp();
+  const defaultFileName = `DeadHash-Export-${dateStamp}.${format}`;
+  return invoke('export_multi_file_hashes', { format, defaultFileName, entries });
 };
 
 export const openExternalUrl = (url) => openUrl(url);

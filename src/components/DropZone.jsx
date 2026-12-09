@@ -1,23 +1,37 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { Box, Center, Overlay, Paper, Stack, Text } from '@mantine/core';
 import IconFileUpload from '@tabler/icons-react/icons/IconFileUpload';
 import { subscribeDragDrop } from '../services/tauri';
 import { useLocale } from '../state/settingsContext';
 
-export const DropZone = ({ children, onDrop, enabled, reRoute }) => {
+export const DropZone = ({
+  children,
+  onDropSingle,
+  onDropMultiple,
+  enabled,
+  singleRoute = '/file',
+  multipleRoute = '/files',
+}) => {
   const { t } = useLocale();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const [dragging, setDragging] = useState(false);
-  const onDropRef = useRef(onDrop);
-  const reRouteRef = useRef(reRoute);
+  const onDropSingleRef = useRef(onDropSingle);
+  const onDropMultipleRef = useRef(onDropMultiple);
+  const singleRouteRef = useRef(singleRoute);
+  const multipleRouteRef = useRef(multipleRoute);
+  const pathnameRef = useRef(pathname);
   const navigateRef = useRef(navigate);
 
   useEffect(() => {
-    onDropRef.current = onDrop;
-    reRouteRef.current = reRoute;
+    onDropSingleRef.current = onDropSingle;
+    onDropMultipleRef.current = onDropMultiple;
+    singleRouteRef.current = singleRoute;
+    multipleRouteRef.current = multipleRoute;
+    pathnameRef.current = pathname;
     navigateRef.current = navigate;
-  }, [onDrop, reRoute, navigate]);
+  }, [onDropSingle, onDropMultiple, singleRoute, multipleRoute, pathname, navigate]);
 
   useEffect(() => {
     if (!enabled) return undefined;
@@ -34,8 +48,18 @@ export const DropZone = ({ children, onDrop, enabled, reRoute }) => {
       } else if (type === 'drop') {
         setDragging(false);
         if (paths?.length > 0) {
-          onDropRef.current?.(paths[0]);
-          if (reRouteRef.current) navigateRef.current(reRouteRef.current);
+          const isMultipleRoute = pathnameRef.current === multipleRouteRef.current;
+          if ((isMultipleRoute || paths.length > 1) && onDropMultipleRef.current) {
+            onDropMultipleRef.current(paths);
+            if (multipleRouteRef.current && !isMultipleRoute) {
+              navigateRef.current(multipleRouteRef.current);
+            }
+          } else {
+            onDropSingleRef.current?.(paths[0]);
+            if (singleRouteRef.current && pathnameRef.current !== singleRouteRef.current) {
+              navigateRef.current(singleRouteRef.current);
+            }
+          }
         }
       } else {
         setDragging(false);
@@ -69,7 +93,7 @@ export const DropZone = ({ children, onDrop, enabled, reRoute }) => {
               <Stack align="center" gap="xs">
                 <IconFileUpload size={40} />
                 <Text fw={600} size="lg">
-                  {t.dropFilePrompt}
+                  {pathname === multipleRoute ? t.dropFilesPrompt : t.dropFilePrompt}
                 </Text>
               </Stack>
             </Paper>

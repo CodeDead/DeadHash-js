@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { Divider, NavLink, Stack } from '@mantine/core';
 import IconFile from '@tabler/icons-react/icons/IconFile';
+import IconFiles from '@tabler/icons-react/icons/IconFiles';
 import IconFileText from '@tabler/icons-react/icons/IconFileText';
 import IconHelp from '@tabler/icons-react/icons/IconHelp';
 import IconInfoCircle from '@tabler/icons-react/icons/IconInfoCircle';
@@ -52,6 +53,12 @@ export const AppNavbar = ({ onNavigate, onError }) => {
           leftSection={<IconFile size={16} />}
           active={isFileRoute}
           onClick={() => goTo('/file')}
+        />
+        <NavLink
+          label={t.files}
+          leftSection={<IconFiles size={16} />}
+          active={pathname === '/files'}
+          onClick={() => goTo('/files')}
         />
         <NavLink
           label={t.text}

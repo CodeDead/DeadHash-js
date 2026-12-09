@@ -6,7 +6,9 @@ import {
   formatHash,
   formatHashesCase,
   formatHashesForClipboard,
+  formatMultiFileHashesForClipboard,
   formatThroughput,
+  getFileNameFromPath,
 } from '../src/utils/format.js';
 
 test('formatBytes handles zero, negative, non-finite, sub-byte, and multi-unit values', () => {
@@ -58,4 +60,31 @@ test('hash case and clipboard formatting helpers work', () => {
     { type: 'SHA-256', hash: 'CD34' },
   ]);
   assert.equal(formatHashesForClipboard(sample, true), 'MD5: AB12\nSHA-256: CD34');
+});
+
+test('getFileNameFromPath and formatMultiFileHashesForClipboard handle POSIX and Windows paths', () => {
+  assert.equal(getFileNameFromPath('/home/user/docs/report.pdf'), 'report.pdf');
+  assert.equal(getFileNameFromPath('C:\\Users\\demo\\archive.zip'), 'archive.zip');
+  assert.equal(getFileNameFromPath('/tmp/trailing/'), 'trailing');
+  assert.equal(getFileNameFromPath('plain.txt'), 'plain.txt');
+  assert.equal(getFileNameFromPath(null), '');
+
+  const entries = [
+    {
+      path: '/tmp/a.txt',
+      hashes: [
+        { type: 'MD5', hash: 'ab12' },
+        { type: 'SHA-256', hash: 'cd34' },
+      ],
+    },
+    {
+      path: '/tmp/b.txt',
+      hashes: [{ type: 'MD5', hash: 'ef56' }],
+    },
+  ];
+  assert.equal(
+    formatMultiFileHashesForClipboard(entries, true),
+    'a.txt (/tmp/a.txt)\nMD5: AB12\nSHA-256: CD34\n\nb.txt (/tmp/b.txt)\nMD5: EF56',
+  );
+  assert.equal(formatMultiFileHashesForClipboard([], false), '');
 });
