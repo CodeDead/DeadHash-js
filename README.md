@@ -56,7 +56,7 @@ User documentation is included in the repository and bundled with the applicatio
 
 ## Prerequisites
 
-- [Node.js](https://nodejs.org/) 22+
+- [Node.js](https://nodejs.org/) 24+
 - [Yarn](https://yarnpkg.com/) 4 (managed via `.yarnrc.yml`)
 - [Rust](https://www.rust-lang.org/) `1.100.1` (pinned via `rust-toolchain.toml`)
 - [Tauri v2 system prerequisites](https://v2.tauri.app/start/prerequisites/) for your platform
