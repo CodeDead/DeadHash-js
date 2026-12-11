@@ -19,16 +19,23 @@ const EXPORT_FORMATS = [
 
 const EXPORT_FORMAT_LIST = EXPORT_FORMATS.map(({ label }) => label).join(', ');
 
-export const ExportButton = ({ hashes, entries, onError }) => {
+export const ExportButton = ({ hashes, entries, disabled = false, onError }) => {
   const { t, uppercaseHashes, exportFormat, setExportFormat } = useSettings();
   const [exporting, setExporting] = useState(false);
+  const [menuOpened, setMenuOpened] = useState(false);
   const [exportedTargetRef, setExportedTargetRef] = useState(null);
   const exportingRef = useRef(false);
   const mountedRef = useRef(true);
   const feedbackTimerRef = useRef(null);
+  const isDisabled = disabled || exporting;
   const isMultiFile = Array.isArray(entries) && entries.length > 0;
   const activeTarget = isMultiFile ? entries : hashes;
   const exported = Boolean(activeTarget && exportedTargetRef === activeTarget);
+
+  if (isDisabled && menuOpened) {
+    setMenuOpened(false);
+  }
+  const effectiveMenuOpened = !isDisabled && menuOpened;
 
   useEffect(() => {
     mountedRef.current = true;
@@ -39,7 +46,7 @@ export const ExportButton = ({ hashes, entries, onError }) => {
   }, []);
 
   const handleExport = async (targetFormat = exportFormat) => {
-    if (!activeTarget?.length || exportingRef.current) return;
+    if (disabled || !activeTarget?.length || exportingRef.current) return;
     const targetRef = activeTarget;
     exportingRef.current = true;
     setExporting(true);
@@ -74,6 +81,8 @@ export const ExportButton = ({ hashes, entries, onError }) => {
   };
 
   const handleSelectFormat = (nextFormat) => {
+    if (disabled || exportingRef.current) return;
+    setMenuOpened(false);
     setExportFormat(nextFormat);
     handleExport(nextFormat);
   };
@@ -83,18 +92,26 @@ export const ExportButton = ({ hashes, entries, onError }) => {
       <Button
         color={exported ? 'green' : undefined}
         leftSection={exported ? <IconCheck size={16} /> : null}
-        disabled={exporting}
+        disabled={isDisabled}
         loading={exporting}
         onClick={() => handleExport(exportFormat)}
       >
         {t.export} ({exportFormat.toUpperCase()})
       </Button>
-      <Menu shadow="md" position="bottom-end">
+      <Menu
+        shadow="md"
+        position="bottom-end"
+        opened={effectiveMenuOpened}
+        onChange={(nextOpened) => {
+          if (!isDisabled) setMenuOpened(nextOpened);
+        }}
+        disabled={isDisabled}
+      >
         <Menu.Target>
           <Button
             px="xs"
             color={exported ? 'green' : undefined}
-            disabled={exporting}
+            disabled={isDisabled}
             aria-label={`${t.export} (${EXPORT_FORMAT_LIST})`}
           >
             <IconChevronDown size={16} />

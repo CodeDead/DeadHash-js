@@ -20,11 +20,7 @@ import { ExportButton } from '../components/ExportButton';
 import { MultiFileHashTable } from '../components/MultiFileHashTable';
 import { PageHeader } from '../components/PageHeader';
 import { useVirtualWindow } from '../hooks/useVirtualWindow';
-import {
-  resolveInputPaths,
-  selectFolderDialog,
-  selectMultipleFilesDialog,
-} from '../services/tauri';
+import { selectFolderDialog, selectMultipleFilesDialog } from '../services/tauri';
 import {
   useHashActions,
   useHashAlgorithms,
@@ -165,6 +161,7 @@ const FilesHashPage = () => {
   const { files, runFilesCalculation } = useHashFiles();
   const {
     addFilesPaths,
+    addFilesFromFolders,
     removeFilesPath,
     retryFilesPath,
     setFilesComparing,
@@ -175,13 +172,15 @@ const FilesHashPage = () => {
   } = useHashActions();
 
   const isBusy = files.loading || Boolean(files.retryingPath);
+  const resolvingFolder = files.resolving;
+  const controlsDisabled = isBusy || resolvingFolder;
   const selectingRef = useRef(false);
-  const busyRef = useRef(isBusy);
+  const controlsDisabledRef = useRef(controlsDisabled);
   const mountedRef = useRef(true);
 
   useEffect(() => {
-    busyRef.current = isBusy;
-  }, [isBusy]);
+    controlsDisabledRef.current = controlsDisabled;
+  }, [controlsDisabled]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -191,11 +190,11 @@ const FilesHashPage = () => {
   }, []);
 
   const handleAddFiles = async () => {
-    if (isBusy || selectingRef.current) return;
+    if (controlsDisabled || selectingRef.current) return;
     selectingRef.current = true;
     try {
       const selected = await selectMultipleFilesDialog();
-      if (selected.length > 0 && mountedRef.current && !busyRef.current) {
+      if (selected.length > 0 && mountedRef.current && !controlsDisabledRef.current) {
         addFilesPaths(selected);
       }
     } catch (error) {
@@ -206,16 +205,12 @@ const FilesHashPage = () => {
   };
 
   const handleAddFolder = async () => {
-    if (isBusy || selectingRef.current) return;
+    if (controlsDisabled || selectingRef.current) return;
     selectingRef.current = true;
     try {
       const folders = await selectFolderDialog();
-      if (folders.length > 0 && mountedRef.current && !busyRef.current) {
-        const resolved = await resolveInputPaths(folders, true);
-        const expanded = Array.isArray(resolved?.files) ? resolved.files : [];
-        if (expanded.length > 0 && mountedRef.current && !busyRef.current) {
-          addFilesPaths(expanded);
-        }
+      if (folders.length > 0 && mountedRef.current && !controlsDisabledRef.current) {
+        await addFilesFromFolders(folders);
       }
     } catch (error) {
       if (mountedRef.current) setFilesError(String(error));
@@ -266,14 +261,15 @@ const FilesHashPage = () => {
                   <Button
                     variant="default"
                     leftSection={<IconFolderPlus size={16} />}
-                    disabled={isBusy}
+                    loading={resolvingFolder}
+                    disabled={controlsDisabled}
                     onClick={handleAddFolder}
                   >
                     {t.addFolder}
                   </Button>
                   <Button
                     leftSection={<IconPlus size={16} />}
-                    disabled={isBusy}
+                    disabled={controlsDisabled}
                     onClick={handleAddFiles}
                   >
                     {t.addFiles}
@@ -283,7 +279,7 @@ const FilesHashPage = () => {
 
               <SelectedFilesList
                 paths={files.paths}
-                disabled={isBusy}
+                disabled={controlsDisabled}
                 removeLabel={t.removeFile}
                 onRemove={removeFilesPath}
               />
@@ -321,19 +317,23 @@ const FilesHashPage = () => {
             <Group justify="space-between" align="center">
               <Group gap="xs">
                 {canClear ? (
-                  <Button variant="default" disabled={isBusy} onClick={clearFiles}>
+                  <Button variant="default" disabled={controlsDisabled} onClick={clearFiles}>
                     {t.clear}
                   </Button>
                 ) : null}
                 {exportEntries.length > 0 ? (
-                  <ExportButton entries={exportEntries} onError={setFilesError} />
+                  <ExportButton
+                    entries={exportEntries}
+                    disabled={controlsDisabled}
+                    onError={setFilesError}
+                  />
                 ) : null}
               </Group>
 
               <Group gap="xs">
-                <AlgorithmsPopover disabled={isBusy} />
+                <AlgorithmsPopover disabled={controlsDisabled} />
                 <Button
-                  disabled={files.paths.length === 0 || !hasEnabledAlgorithms || isBusy}
+                  disabled={files.paths.length === 0 || !hasEnabledAlgorithms || controlsDisabled}
                   onClick={runFilesCalculation}
                 >
                   {t.calculate}
@@ -347,7 +347,7 @@ const FilesHashPage = () => {
               results={files.results}
               compareHash={files.comparing ? files.compareHash : null}
               stats={files.stats}
-              busy={isBusy}
+              busy={controlsDisabled}
               retryingPath={files.retryingPath}
               onRemoveFile={removeFilesPath}
               onRetryFile={retryFilesPath}

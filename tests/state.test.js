@@ -5,11 +5,15 @@ import {
   applyFilesPathRemoval,
   applyFilesPathsAddition,
   beginCalculation,
+  beginResolving,
   computeFilesBatchStats,
   createCalcTracker,
+  createResolvingTracker,
+  endResolving,
   finishCalculation,
   hasAlgorithmDivergence,
   invalidateCalculation,
+  isResolvingActive,
   loadInitialAlgorithms,
   mergeFilePaths,
   parseFileOutcome,
@@ -220,6 +224,20 @@ test('parseFilesOutcome handles cancelled, completed, and mixed error batch payl
       },
     },
   );
+
+  assert.deepEqual(
+    parseFilesOutcome({
+      status: 'completed',
+      results: [{ status: 'error', path: '/tmp/missing.bin', error: 'Failed to open file' }],
+      totalBytes: 0,
+      elapsedMs: 1.0,
+    }),
+    {
+      cancelled: false,
+      results: [{ status: 'error', path: '/tmp/missing.bin', error: 'Failed to open file' }],
+      stats: null,
+    },
+  );
 });
 
 test('applyFilesPathsAddition preserves results on duplicate-only drops and resets on new paths', () => {
@@ -301,6 +319,13 @@ test('applyFilesPathRemoval recalculates batch stats from remaining results', ()
   assert.equal(afterRemoveAll.results, null);
   assert.equal(afterRemoveAll.stats, null);
   assert.equal(computeFilesBatchStats([]), null);
+  assert.equal(
+    computeFilesBatchStats(
+      [{ status: 'error', path: '/err.bin', error: 'Permission denied' }],
+      4.2,
+    ),
+    null,
+  );
 });
 
 test('hasAlgorithmDivergence detects when enabled algorithms differ from calculated output', () => {
@@ -322,6 +347,7 @@ test('calculatedAlgorithms lifecycle and resolveRetryAlgorithms maintain batch c
   const currentAlgos = { md5: false, sha256: true };
 
   assert.equal(INITIAL_FILES_STATE.calculatedAlgorithms, null);
+  assert.equal(INITIAL_FILES_STATE.resolving, false);
 
   const mixedResults = [
     { status: 'completed', path: '/a.bin', hashes: [{ type: 'MD5', hash: '111' }] },
@@ -344,6 +370,30 @@ test('calculatedAlgorithms lifecycle and resolveRetryAlgorithms maintain batch c
   const afterRemoveOne = applyFilesPathRemoval(stateWithResults, '/b.bin');
   assert.equal(afterRemoveOne.calculatedAlgorithms, batchAlgos);
 
+  const afterRemoveCompletedOnly = applyFilesPathRemoval(stateWithResults, '/a.bin');
+  assert.equal(afterRemoveCompletedOnly.results.length, 1);
+  assert.equal(afterRemoveCompletedOnly.stats, null);
+  assert.equal(afterRemoveCompletedOnly.calculatedAlgorithms, null);
+
   const afterRemoveLast = applyFilesPathRemoval(afterRemoveOne, '/a.bin');
   assert.equal(afterRemoveLast.calculatedAlgorithms, null);
+});
+
+test('resolving tracker reference-counts overlapping operations and clamps at zero', () => {
+  const tracker = createResolvingTracker();
+  assert.equal(isResolvingActive(tracker), false);
+  assert.equal(endResolving(tracker), false);
+  assert.equal(tracker.count, 0);
+
+  assert.equal(beginResolving(tracker), true);
+  assert.equal(isResolvingActive(tracker), true);
+  assert.equal(beginResolving(tracker), false);
+  assert.equal(tracker.count, 2);
+
+  assert.equal(endResolving(tracker), false);
+  assert.equal(isResolvingActive(tracker), true);
+  assert.equal(endResolving(tracker), true);
+  assert.equal(isResolvingActive(tracker), false);
+  assert.equal(endResolving(tracker), false);
+  assert.equal(tracker.count, 0);
 });

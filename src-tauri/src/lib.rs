@@ -1,6 +1,6 @@
 mod hasher;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -162,6 +162,19 @@ impl HashCancelState {
         {
             guard.active = None;
         }
+    }
+
+    fn reset(&self) -> Result<(), String> {
+        let mut guard = self
+            .0
+            .lock()
+            .map_err(|_| "Failed to acquire cancellation lock".to_string())?;
+        if let Some(active) = guard.active.take() {
+            active.cancel_flag.store(true, Ordering::Relaxed);
+        }
+        guard.highest_registered_id = 0;
+        guard.pending_cancellations.clear();
+        Ok(())
     }
 }
 
@@ -350,15 +363,18 @@ fn serialize_multi_file_hashes(
             csv_content.push('\n');
 
             for entry in entries {
+                let mut hashes_by_type: HashMap<&str, &str> =
+                    HashMap::with_capacity(entry.hashes.len());
+                for item in &entry.hashes {
+                    hashes_by_type
+                        .entry(item.hash_type.as_str())
+                        .or_insert(item.hash.as_str());
+                }
                 csv_content.push_str(&escape_csv_field(&entry.file_name));
                 csv_content.push(',');
                 csv_content.push_str(&escape_csv_field(&entry.file_path));
                 for alg in &algorithms {
-                    let hash = entry
-                        .hashes
-                        .iter()
-                        .find(|item| item.hash_type == *alg)
-                        .map_or("", |item| item.hash.as_str());
+                    let hash = hashes_by_type.get(alg).copied().unwrap_or("");
                     csv_content.push(',');
                     csv_content.push_str(&escape_csv_field(hash));
                 }
@@ -391,17 +407,20 @@ fn serialize_multi_file_hashes(
 
             let mut rows = String::new();
             for entry in entries {
+                let mut hashes_by_type: HashMap<&str, &str> =
+                    HashMap::with_capacity(entry.hashes.len());
+                for item in &entry.hashes {
+                    hashes_by_type
+                        .entry(item.hash_type.as_str())
+                        .or_insert(item.hash.as_str());
+                }
                 rows.push_str(&format!(
                     "      <tr><td>{}</td><td><code>{}</code></td>",
                     escape_html(&entry.file_name),
                     escape_html(&entry.file_path)
                 ));
                 for alg in &algorithms {
-                    let hash = entry
-                        .hashes
-                        .iter()
-                        .find(|item| item.hash_type == *alg)
-                        .map_or("", |item| item.hash.as_str());
+                    let hash = hashes_by_type.get(alg).copied().unwrap_or("");
                     rows.push_str(&format!("<td><code>{}</code></td>", escape_html(hash)));
                 }
                 rows.push_str("</tr>\n");
@@ -478,7 +497,7 @@ where
     let mut planned_sizes = Vec::with_capacity(total_files);
     let mut overall_total_bytes: u64 = 0;
     let scan_started_at = Instant::now();
-    for (scan_idx, p) in file_paths.iter().enumerate() {
+    for p in &file_paths {
         if cancel_flag.load(Ordering::Relaxed) {
             return Ok(FilesHashOutcome::Cancelled);
         }
@@ -494,9 +513,9 @@ where
                 FilesHashProgress {
                     current_index: 0,
                     total_files,
-                    current_file_path: file_paths[scan_idx].clone(),
+                    current_file_path: String::new(),
                     file_bytes_processed: 0,
-                    file_total_bytes: size,
+                    file_total_bytes: 0,
                     file_percentage: 0.0,
                     overall_bytes_processed: 0,
                     overall_total_bytes,
@@ -696,37 +715,58 @@ fn collect_directory_files(
     seen_files: &mut HashSet<String>,
     out: &mut Vec<String>,
 ) {
-    let canonical = fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
-    if !visited_dirs.insert(canonical) {
-        return;
+    enum WalkEntry {
+        Dir(PathBuf),
+        File(PathBuf),
     }
 
-    let Ok(read_dir) = fs::read_dir(dir) else {
-        return;
-    };
+    let mut stack = vec![WalkEntry::Dir(dir.to_path_buf())];
 
-    let mut entries: Vec<PathBuf> = read_dir
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .collect();
-    entries.sort();
-
-    for entry_path in entries {
-        let Ok(metadata) = fs::metadata(&entry_path) else {
-            continue;
-        };
-        if metadata.is_file() {
-            let path_str = entry_path.to_string_lossy().into_owned();
-            if seen_files.insert(path_str.clone()) {
-                out.push(path_str);
+    while let Some(item) = stack.pop() {
+        match item {
+            WalkEntry::File(file_path) => {
+                let path_str = file_path.to_string_lossy().into_owned();
+                if seen_files.insert(path_str.clone()) {
+                    out.push(path_str);
+                }
             }
-        } else if metadata.is_dir() && recursive {
-            collect_directory_files(&entry_path, recursive, visited_dirs, seen_files, out);
+            WalkEntry::Dir(current_dir) => {
+                let canonical =
+                    fs::canonicalize(&current_dir).unwrap_or_else(|_| current_dir.clone());
+                if !visited_dirs.insert(canonical) {
+                    continue;
+                }
+
+                let Ok(read_dir) = fs::read_dir(&current_dir) else {
+                    continue;
+                };
+
+                let mut entries: Vec<PathBuf> = read_dir
+                    .filter_map(Result::ok)
+                    .map(|entry| entry.path())
+                    .collect();
+                entries.sort();
+
+                for entry_path in entries.into_iter().rev() {
+                    let Ok(metadata) = fs::metadata(&entry_path) else {
+                        continue;
+                    };
+                    if metadata.is_file() {
+                        stack.push(WalkEntry::File(entry_path));
+                    } else if metadata.is_dir() && recursive {
+                        stack.push(WalkEntry::Dir(entry_path));
+                    }
+                }
+            }
         }
     }
 }
 
-fn collect_paths_from_inputs(paths: &[String], recursive: bool) -> ResolvedPaths {
+fn collect_paths_from_inputs(
+    paths: &[String],
+    recursive: bool,
+    expand_directories: bool,
+) -> ResolvedPaths {
     let mut files = Vec::new();
     let mut visited_dirs = HashSet::new();
     let mut seen_files = HashSet::new();
@@ -739,13 +779,15 @@ fn collect_paths_from_inputs(paths: &[String], recursive: bool) -> ResolvedPaths
         let path = Path::new(raw);
         if fs::metadata(path).is_ok_and(|meta| meta.is_dir()) {
             had_directory = true;
-            collect_directory_files(
-                path,
-                recursive,
-                &mut visited_dirs,
-                &mut seen_files,
-                &mut files,
-            );
+            if expand_directories {
+                collect_directory_files(
+                    path,
+                    recursive,
+                    &mut visited_dirs,
+                    &mut seen_files,
+                    &mut files,
+                );
+            }
         } else if seen_files.insert(raw.clone()) {
             files.push(raw.clone());
         }
@@ -761,11 +803,15 @@ fn collect_paths_from_inputs(paths: &[String], recursive: bool) -> ResolvedPaths
 async fn resolve_dropped_paths(
     paths: Vec<String>,
     recursive: Option<bool>,
+    expand_directories: Option<bool>,
 ) -> Result<ResolvedPaths, String> {
     let recursive = recursive.unwrap_or(true);
-    tokio::task::spawn_blocking(move || collect_paths_from_inputs(&paths, recursive))
-        .await
-        .map_err(|err| format!("Path resolution task failed: {err}"))
+    let expand_directories = expand_directories.unwrap_or(true);
+    tokio::task::spawn_blocking(move || {
+        collect_paths_from_inputs(&paths, recursive, expand_directories)
+    })
+    .await
+    .map_err(|err| format!("Path resolution task failed: {err}"))
 }
 
 #[tauri::command]
@@ -812,6 +858,18 @@ fn cancel_text_hash(
 }
 
 #[tauri::command]
+fn reset_hash_calculations(
+    file_cancel_state: tauri::State<'_, FileHashCancelState>,
+    files_cancel_state: tauri::State<'_, FilesHashCancelState>,
+    text_cancel_state: tauri::State<'_, TextHashCancelState>,
+) -> Result<(), String> {
+    file_cancel_state.0.reset()?;
+    files_cancel_state.0.reset()?;
+    text_cancel_state.0.reset()?;
+    Ok(())
+}
+
+#[tauri::command]
 async fn export_hashes(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
@@ -854,7 +912,6 @@ async fn export_multi_file_hashes(
     entries: Vec<FileExportEntry>,
 ) -> Result<bool, String> {
     let (filter_name, extension) = export_filter_for_format(&format)?;
-    let content = serialize_multi_file_hashes(&format, &entries)?;
 
     tokio::task::spawn_blocking(move || {
         let selected = app
@@ -872,6 +929,7 @@ async fn export_multi_file_hashes(
         let target = file_path
             .into_path()
             .map_err(|err| format!("Invalid export path: {err}"))?;
+        let content = serialize_multi_file_hashes(&format, &entries)?;
         write_file_atomically(&target, content.as_bytes())?;
         Ok(true)
     })
@@ -954,6 +1012,7 @@ pub fn run() {
             resolve_dropped_paths,
             calculate_text_hash,
             cancel_text_hash,
+            reset_hash_calculations,
             export_hashes,
             export_multi_file_hashes,
             is_flatpak,
@@ -1030,6 +1089,33 @@ mod tests {
         state.cancel(None).unwrap();
         assert!(fourth.load(Ordering::Relaxed));
         state.clear_if_same(&fourth);
+    }
+
+    #[test]
+    fn cancel_state_reset_cancels_active_and_restarts_ids() {
+        let state = HashCancelState::default();
+
+        let active = state.register(5).unwrap().expect("id 5 should register");
+        state.cancel(Some(9)).unwrap();
+        assert!(!active.load(Ordering::Relaxed));
+
+        state.reset().unwrap();
+        assert!(active.load(Ordering::Relaxed));
+
+        // IDs starting back at 1 must register cleanly after reset.
+        let restarted = state
+            .register(1)
+            .unwrap()
+            .expect("id 1 should register after reset");
+        assert!(!restarted.load(Ordering::Relaxed));
+
+        // Previously pending cancellations must not carry over across reset.
+        let ninth = state
+            .register(9)
+            .unwrap()
+            .expect("id 9 should register after reset");
+        assert!(restarted.load(Ordering::Relaxed));
+        assert!(!ninth.load(Ordering::Relaxed));
     }
 
     #[test]
@@ -1220,42 +1306,52 @@ MD5: d41d8cd98f00b204e9800998ecf8427e\n"
     fn resolves_directories_recursively_and_preserves_regular_files() {
         let dir =
             std::env::temp_dir().join(format!("deadhash_resolve_test_{}", std::process::id()));
-        let nested = dir.join("sub");
+        let nested_a = dir.join("a_sub");
+        let nested_z = dir.join("sub");
         let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&nested).unwrap();
+        fs::create_dir_all(&nested_a).unwrap();
+        fs::create_dir_all(&nested_z).unwrap();
 
+        let file_a_sub = nested_a.join("0.txt");
         let file_a = dir.join("a.txt");
         let file_b = dir.join("b.txt");
-        let file_c = nested.join("c.txt");
+        let file_c = nested_z.join("c.txt");
+        fs::write(&file_a_sub, b"0").unwrap();
         fs::write(&file_a, b"a").unwrap();
         fs::write(&file_b, b"b").unwrap();
         fs::write(&file_c, b"c").unwrap();
 
+        let a_sub_str = file_a_sub.to_string_lossy().into_owned();
         let a_str = file_a.to_string_lossy().into_owned();
         let b_str = file_b.to_string_lossy().into_owned();
         let c_str = file_c.to_string_lossy().into_owned();
         let dir_str = dir.to_string_lossy().into_owned();
 
-        let files_only = collect_paths_from_inputs(&[a_str.clone(), a_str.clone()], true);
+        let files_only = collect_paths_from_inputs(&[a_str.clone(), a_str.clone()], true, true);
         assert!(!files_only.had_directory);
         assert_eq!(files_only.files, vec![a_str.clone()]);
 
-        let shallow = collect_paths_from_inputs(std::slice::from_ref(&dir_str), false);
+        let no_expand_dir =
+            collect_paths_from_inputs(&[dir_str.clone(), a_str.clone()], true, false);
+        assert!(no_expand_dir.had_directory);
+        assert_eq!(no_expand_dir.files, vec![a_str.clone()]);
+
+        let shallow = collect_paths_from_inputs(std::slice::from_ref(&dir_str), false, true);
         assert!(shallow.had_directory);
         assert_eq!(shallow.files, vec![a_str.clone(), b_str.clone()]);
 
-        let deep = collect_paths_from_inputs(std::slice::from_ref(&dir_str), true);
+        let deep = collect_paths_from_inputs(std::slice::from_ref(&dir_str), true, true);
         assert!(deep.had_directory);
-        assert_eq!(deep.files, vec![a_str, b_str, c_str]);
+        assert_eq!(deep.files, vec![a_str, a_sub_str, b_str, c_str]);
 
         #[cfg(unix)]
         {
             use std::os::unix::fs::symlink;
-            let loop_link = nested.join("loop_back");
+            let loop_link = nested_z.join("loop_back");
             symlink(&dir, &loop_link).unwrap();
-            let with_loop = collect_paths_from_inputs(std::slice::from_ref(&dir_str), true);
+            let with_loop = collect_paths_from_inputs(std::slice::from_ref(&dir_str), true, true);
             assert!(with_loop.had_directory);
-            assert_eq!(with_loop.files.len(), 3);
+            assert_eq!(with_loop.files.len(), 4);
         }
 
         let _ = fs::remove_dir_all(&dir);

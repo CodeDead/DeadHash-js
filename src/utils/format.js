@@ -127,16 +127,28 @@ export const buildDisambiguatedParents = (paths) => {
       return { path: p, dirs: segments.slice(0, -1) };
     });
 
-    const maxDepth = Math.max(...dirSegmentsByPath.map((entry) => entry.dirs.length));
+    let maxDepth = 0;
+    for (const entry of dirSegmentsByPath) {
+      if (entry.dirs.length > maxDepth) {
+        maxDepth = entry.dirs.length;
+      }
+    }
+    const getParentLabel = (entry, currentDepth) => {
+      if (entry.dirs.length === 0) {
+        return entry.path.startsWith('/') ? '/' : '';
+      }
+      return entry.dirs.slice(-currentDepth).join('/');
+    };
+
     let depth = 1;
     while (depth < maxDepth) {
-      const labels = new Set(dirSegmentsByPath.map((entry) => entry.dirs.slice(-depth).join('/')));
+      const labels = new Set(dirSegmentsByPath.map((entry) => getParentLabel(entry, depth)));
       if (labels.size === dirSegmentsByPath.length) break;
       depth += 1;
     }
 
     for (const entry of dirSegmentsByPath) {
-      const label = entry.dirs.slice(-depth).join('/');
+      const label = getParentLabel(entry, depth);
       if (label) {
         result.set(entry.path, label);
       }

@@ -104,4 +104,14 @@ test('buildDisambiguatedParents disambiguates colliding basenames with minimal p
   assert.equal(parents.has('/projects/unique.txt'), false);
   assert.equal(parents.get('C:\\Users\\Alice\\notes.md'), 'Alice');
   assert.equal(parents.get('C:\\Users\\Bob\\notes.md'), 'Bob');
+
+  const manyPaths = Array.from({ length: 1000 }, (_, i) => `/batch/dir_${i}/index.js`);
+  const largeParents = buildDisambiguatedParents(manyPaths);
+  assert.equal(largeParents.size, 1000);
+  assert.equal(largeParents.get('/batch/dir_0/index.js'), 'dir_0');
+  assert.equal(largeParents.get('/batch/dir_999/index.js'), 'dir_999');
+
+  const rootCollision = buildDisambiguatedParents(['/index.js', '/src/index.js']);
+  assert.equal(rootCollision.get('/index.js'), '/');
+  assert.equal(rootCollision.get('/src/index.js'), 'src');
 });

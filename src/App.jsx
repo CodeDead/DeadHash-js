@@ -21,7 +21,7 @@ const AboutPage = lazy(() => import('./pages/AboutPage'));
 
 const App = () => {
   const { canDragDrop, autoUpdate, isFlatpak, isFlatpakResolved, t } = useSettings();
-  const { setFilePath, addFilesPaths } = useHashActions();
+  const { setFilePath, addFilesPaths, beginFilesResolving, endFilesResolving } = useHashActions();
   const { fileLoading, filesLoading } = useHashLoadingStatus();
   const dragDropEnabled = shouldEnableDragDrop({
     canDragDrop,
@@ -77,6 +77,8 @@ const App = () => {
             multipleBusy={filesLoading}
             onDropSingle={setFilePath}
             onDropMultiple={addFilesPaths}
+            onMultipleResolvingStart={beginFilesResolving}
+            onMultipleResolvingEnd={endFilesResolving}
             onError={setAppError}
             singleRoute="/file"
             multipleRoute="/files"

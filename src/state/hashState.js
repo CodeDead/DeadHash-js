@@ -29,6 +29,7 @@ export const INITIAL_FILES_STATE = {
   compareHash: '',
   loading: false,
   cancelling: false,
+  resolving: false,
   retryingPath: null,
   error: null,
 };
@@ -76,6 +77,23 @@ export const finishCalculation = (tracker, calcId) => {
   tracker.activeId = null;
   return true;
 };
+
+export const createResolvingTracker = () => ({
+  count: 0,
+});
+
+export const beginResolving = (tracker) => {
+  tracker.count += 1;
+  return tracker.count === 1;
+};
+
+export const endResolving = (tracker) => {
+  if (tracker.count <= 0) return false;
+  tracker.count -= 1;
+  return tracker.count === 0;
+};
+
+export const isResolvingActive = (tracker) => tracker.count > 0;
 
 export const parseFileOutcome = (outcome) => {
   if (outcome?.status === 'cancelled') {
@@ -154,7 +172,7 @@ export const computeFilesBatchStats = (results, fallbackElapsedMs = null) => {
         ? summedElapsedMs
         : null;
 
-  if (elapsedMs === null) return null;
+  if (completedCount === 0 || elapsedMs === null) return null;
 
   return {
     totalBytes,
@@ -185,6 +203,10 @@ export const applyFilesPathsAddition = (prevState, incomingPaths) => {
   };
 };
 
+export const hasCompletedHashRows = (results) =>
+  Array.isArray(results) &&
+  results.some((item) => item?.status === 'completed' && item.hashes?.length > 0);
+
 export const applyFilesPathRemoval = (prevState, targetPath) => {
   const nextPaths = removeFilePath(prevState.paths, targetPath);
   const filteredResults = prevState.results
@@ -197,7 +219,7 @@ export const applyFilesPathRemoval = (prevState, targetPath) => {
     paths: nextPaths,
     results: nextResults,
     stats: nextStats,
-    calculatedAlgorithms: nextResults ? prevState.calculatedAlgorithms : null,
+    calculatedAlgorithms: hasCompletedHashRows(nextResults) ? prevState.calculatedAlgorithms : null,
     loading: false,
     cancelling: false,
     retryingPath: prevState.retryingPath === targetPath ? null : prevState.retryingPath,
@@ -206,10 +228,7 @@ export const applyFilesPathRemoval = (prevState, targetPath) => {
 };
 
 export const resolveRetryAlgorithms = (results, calculatedAlgorithms, currentAlgorithms) => {
-  const hasCompletedRows =
-    Array.isArray(results) &&
-    results.some((item) => item?.status === 'completed' && item.hashes?.length > 0);
-  if (hasCompletedRows && calculatedAlgorithms) {
+  if (hasCompletedHashRows(results) && calculatedAlgorithms) {
     return calculatedAlgorithms;
   }
   return currentAlgorithms ?? null;
@@ -273,7 +292,9 @@ export const parseFilesOutcome = (outcome) => {
   }
 
   const stats =
-    typeof outcome?.totalBytes === 'number' && typeof outcome?.elapsedMs === 'number'
+    completedCount > 0 &&
+    typeof outcome?.totalBytes === 'number' &&
+    typeof outcome?.elapsedMs === 'number'
       ? {
           totalBytes: outcome.totalBytes,
           elapsedMs: outcome.elapsedMs,
