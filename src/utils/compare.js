@@ -94,20 +94,25 @@ export const evaluateMultiFileComparison = (results, rawCompareHash, enabledAlgo
   const analysis = analyzeCompareHash(rawCompareHash, enabledAlgorithms);
   if (!analysis || completedItems.length === 0) return null;
 
+  const lower = analysis.trimmed.toLowerCase();
   const matchesByPath = new Map();
   const matchedTypes = [];
   const seenTypes = new Set();
 
   for (const item of completedItems) {
-    const itemResult = evaluateComparison(item.hashes, rawCompareHash, enabledAlgorithms);
-    if (itemResult?.matched) {
-      matchesByPath.set(item.path, new Set(itemResult.matchedTypes));
-      for (const type of itemResult.matchedTypes) {
-        if (!seenTypes.has(type)) {
-          seenTypes.add(type);
-          matchedTypes.push(type);
+    let rowMatchedTypes = null;
+    for (const hashItem of item.hashes) {
+      if (hashItem.hash.toLowerCase() === lower) {
+        if (!rowMatchedTypes) rowMatchedTypes = new Set();
+        rowMatchedTypes.add(hashItem.type);
+        if (!seenTypes.has(hashItem.type)) {
+          seenTypes.add(hashItem.type);
+          matchedTypes.push(hashItem.type);
         }
       }
+    }
+    if (rowMatchedTypes) {
+      matchesByPath.set(item.path, rowMatchedTypes);
     }
   }
 
@@ -115,6 +120,7 @@ export const evaluateMultiFileComparison = (results, rawCompareHash, enabledAlgo
     return {
       matched: true,
       matchedCount: matchesByPath.size,
+      totalCompleted: completedItems.length,
       matchedTypes,
       matchesByPath,
       missingDisabledCandidates: [],
@@ -140,10 +146,63 @@ export const evaluateMultiFileComparison = (results, rawCompareHash, enabledAlgo
   return {
     matched: false,
     matchedCount: 0,
+    totalCompleted: completedItems.length,
     matchedTypes: [],
     matchesByPath,
     missingDisabledCandidates,
     missingUncalculatedCandidates,
     analysis,
+  };
+};
+
+const compareAlgorithmNames = (a, b) => (a.type < b.type ? -1 : a.type > b.type ? 1 : 0);
+
+export const detectDuplicateFiles = (results) => {
+  const completedItems = Array.isArray(results)
+    ? results.filter((item) => item?.status === 'completed' && item.hashes?.length > 0)
+    : [];
+
+  const signatureToPaths = new Map();
+  for (const item of completedItems) {
+    const hashes = item.hashes;
+    let isSorted = true;
+    for (let i = 1; i < hashes.length; i += 1) {
+      if (hashes[i - 1].type > hashes[i].type) {
+        isSorted = false;
+        break;
+      }
+    }
+    const ordered = isSorted ? hashes : [...hashes].sort(compareAlgorithmNames);
+    const parts = new Array(ordered.length);
+    for (let i = 0; i < ordered.length; i += 1) {
+      parts[i] = `${ordered[i].type}:${String(ordered[i].hash ?? '').toLowerCase()}`;
+    }
+    const signature = parts.join('|');
+    if (!signature) continue;
+    const list = signatureToPaths.get(signature);
+    if (list) {
+      list.push(item.path);
+    } else {
+      signatureToPaths.set(signature, [item.path]);
+    }
+  }
+
+  const groupsByPath = new Map();
+  let groupCount = 0;
+  let duplicateFileCount = 0;
+
+  for (const paths of signatureToPaths.values()) {
+    if (paths.length < 2) continue;
+    groupCount += 1;
+    duplicateFileCount += paths.length;
+    for (const path of paths) {
+      groupsByPath.set(path, { groupId: groupCount, count: paths.length });
+    }
+  }
+
+  return {
+    groupsByPath,
+    groupCount,
+    duplicateFileCount,
   };
 };

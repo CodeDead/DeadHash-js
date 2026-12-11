@@ -11,6 +11,7 @@ import {
   TextInput,
 } from '@mantine/core';
 import { AlertModal } from '../components/AlertModal';
+import { AlgorithmsPopover } from '../components/AlgorithmsPopover';
 import { CompareHashInput } from '../components/CompareHashInput';
 import { ExportButton } from '../components/ExportButton';
 import { HashResultList } from '../components/HashResultList';
@@ -35,7 +36,7 @@ const FileHashProgress = ({ cancelling, onCancel, cancelLabel }) => {
   return (
     <Group align="center" gap="md" wrap="nowrap">
       <Stack flex={1} gap={4}>
-        <Progress value={rawPercentage} animated />
+        <Progress value={rawPercentage} transitionDuration={0} animated />
         <Group justify="space-between">
           <Text size="xs" c="dimmed">
             {formatBytes(progress?.bytesProcessed ?? 0)} / {formatBytes(progress?.totalBytes ?? 0)}
@@ -173,9 +174,12 @@ const FileHashPage = () => {
                 ) : null}
               </Group>
 
-              <Button disabled={!file.path || !hasEnabledAlgorithms} onClick={runFileCalculation}>
-                {t.calculate}
-              </Button>
+              <Group gap="xs">
+                <AlgorithmsPopover />
+                <Button disabled={!file.path || !hasEnabledAlgorithms} onClick={runFileCalculation}>
+                  {t.calculate}
+                </Button>
+              </Group>
             </Group>
           )}
 

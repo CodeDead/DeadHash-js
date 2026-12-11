@@ -36,10 +36,12 @@ Built with [Tauri v2](https://v2.tauri.app/) (Rust `1.100.1`), [Vite](https://vi
 
 ## Features
 
-- Parallel multi-core native streaming hashing in Rust with pipelined I/O (including slice-by-16 CRC8/CRC16/CRC24, hardware-accelerated SHA-1/SHA-2, and SIMD-accelerated BLAKE3, CRC32, XXH3-64, and XXH3-128), completed-bytes progress bar, mid-calculation cancellation for files and text, and post-calculation file size/speed stats
+- Parallel multi-core native streaming hashing in Rust with pipelined I/O (including slice-by-16 CRC8/CRC16/CRC24, hardware-accelerated SHA-1/SHA-2, and SIMD-accelerated BLAKE3, CRC32, XXH3-64, and XXH3-128), overall and per-file completed-bytes progress bars, mid-calculation cancellation for single files, batches, and text, and post-calculation size/speed stats
+- Multi-file batch hashing table with recursive folder selection and drag-and-drop expansion, sticky file column and header, filename disambiguation, search/status filtering, sorting, automatic duplicate-file detection, and row-level retry/removal
 - Case-insensitive hash comparison (normalizing optional `0x` prefixes and whitespace/colon separators) with match/mismatch banners, live hash-length hints, recalculate hints, and disabled-algorithm warnings
+- Quick algorithm presets, per-group toggles, inline algorithm popover selector, and background calculation indicators in the navigation sidebar
 - One-click VirusTotal lookup for calculated file hashes (using SHA-256, SHA-1, or MD5)
-- Native file picker, window drag-and-drop (disabled in sandboxed Flatpak builds), one-click Copy all, uppercase/lowercase hash output toggle, and atomic CSV/JSON/HTML/TXT export
+- Native file and folder pickers, window drag-and-drop (disabled in sandboxed Flatpak builds), one-click Copy all, uppercase/lowercase hash output toggle, and atomic single-file and multi-file CSV/JSON/HTML/TXT export
 - Automatic system Light/Dark theme detection with manual override
 - Persistent navigation sidebar, optional page headers, and configurable header shortcuts for theme switching and language selection
 - Localized in 11 languages (Deutsch, English, Español, Français, Italiano, 日本語, Nederlands, Português, Русский, Türkçe, Українська)

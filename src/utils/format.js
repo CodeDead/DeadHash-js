@@ -103,6 +103,49 @@ export const getFileNameFromPath = (filePath) => {
   return parts[parts.length - 1] || trimmed;
 };
 
+export const buildDisambiguatedParents = (paths) => {
+  const result = new Map();
+  if (!Array.isArray(paths) || paths.length < 2) return result;
+
+  const byFileName = new Map();
+  for (const rawPath of paths) {
+    if (typeof rawPath !== 'string' || !rawPath) continue;
+    const name = getFileNameFromPath(rawPath);
+    const list = byFileName.get(name);
+    if (list) {
+      list.push(rawPath);
+    } else {
+      byFileName.set(name, [rawPath]);
+    }
+  }
+
+  for (const collidingPaths of byFileName.values()) {
+    if (collidingPaths.length < 2) continue;
+    const dirSegmentsByPath = collidingPaths.map((p) => {
+      const trimmed = p.replace(/[\\/]+$/, '');
+      const segments = trimmed.split(/[\\/]/).filter(Boolean);
+      return { path: p, dirs: segments.slice(0, -1) };
+    });
+
+    const maxDepth = Math.max(...dirSegmentsByPath.map((entry) => entry.dirs.length));
+    let depth = 1;
+    while (depth < maxDepth) {
+      const labels = new Set(dirSegmentsByPath.map((entry) => entry.dirs.slice(-depth).join('/')));
+      if (labels.size === dirSegmentsByPath.length) break;
+      depth += 1;
+    }
+
+    for (const entry of dirSegmentsByPath) {
+      const label = entry.dirs.slice(-depth).join('/');
+      if (label) {
+        result.set(entry.path, label);
+      }
+    }
+  }
+
+  return result;
+};
+
 export const formatMultiFileHashesForClipboard = (entries, uppercase = false) => {
   if (!Array.isArray(entries) || entries.length === 0) return '';
   return entries

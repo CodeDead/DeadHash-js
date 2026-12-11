@@ -10,7 +10,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { UpdateModal } from './components/UpdateModal';
 import FileHashPage from './pages/FileHashPage';
 import { checkForAppUpdates, shouldCheckForUpdates } from './services/updater';
-import { useHashActions } from './state/hashContext';
+import { useHashActions, useHashLoadingStatus } from './state/hashContext';
 import { useSettings } from './state/settingsContext';
 import { shouldEnableDragDrop } from './state/settingsState';
 
@@ -22,6 +22,7 @@ const AboutPage = lazy(() => import('./pages/AboutPage'));
 const App = () => {
   const { canDragDrop, autoUpdate, isFlatpak, isFlatpakResolved, t } = useSettings();
   const { setFilePath, addFilesPaths } = useHashActions();
+  const { fileLoading, filesLoading } = useHashLoadingStatus();
   const dragDropEnabled = shouldEnableDragDrop({
     canDragDrop,
     isFlatpak,
@@ -72,8 +73,11 @@ const App = () => {
         <BrowserRouter>
           <DropZone
             enabled={dragDropEnabled}
+            singleBusy={fileLoading}
+            multipleBusy={filesLoading}
             onDropSingle={setFilePath}
             onDropMultiple={addFilesPaths}
+            onError={setAppError}
             singleRoute="/file"
             multipleRoute="/files"
           >
