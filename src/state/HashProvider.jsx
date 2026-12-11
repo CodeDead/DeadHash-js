@@ -33,6 +33,7 @@ import {
   parseFileOutcome,
   parseFilesOutcome,
   parseTextOutcome,
+  resolveRetryAlgorithms,
 } from './hashState';
 import { writeStoredValue } from './storage';
 
@@ -50,6 +51,16 @@ export const HashProvider = ({ children }) => {
   const pendingFileProgressRef = useRef(null);
   const filesProgressRafRef = useRef(null);
   const pendingFilesProgressRef = useRef(null);
+  const algorithmsRef = useRef(algorithms);
+  const filesStateRef = useRef(filesState);
+
+  useEffect(() => {
+    algorithmsRef.current = algorithms;
+  }, [algorithms]);
+
+  useEffect(() => {
+    filesStateRef.current = filesState;
+  }, [filesState]);
 
   const cancelPendingFileProgress = useCallback(() => {
     if (fileProgressRafRef.current !== null) {
@@ -289,49 +300,86 @@ export const HashProvider = ({ children }) => {
 
   const retryFilesPath = useCallback(
     async (targetPath) => {
-      if (!targetPath || !hasEnabledAlgorithms || filesTrackerRef.current.loading) return;
+      if (!targetPath || filesTrackerRef.current.loading) return;
+      const retryAlgorithms = resolveRetryAlgorithms(
+        filesStateRef.current.results,
+        filesStateRef.current.calculatedAlgorithms,
+        algorithmsRef.current,
+      );
+      if (!retryAlgorithms || !Object.values(retryAlgorithms).some(Boolean)) return;
+
       const calcId = beginCalculation(filesTrackerRef.current);
       if (calcId === null) return;
 
+      cancelPendingFilesProgress();
+      setFilesProgress({
+        currentIndex: 0,
+        totalFiles: 1,
+        currentFilePath: targetPath,
+        fileBytesProcessed: 0,
+        fileTotalBytes: 0,
+        filePercentage: 0,
+        overallBytesProcessed: 0,
+        overallTotalBytes: 0,
+        overallPercentage: 0,
+      });
       setFilesState((prev) => ({
         ...prev,
         retryingPath: targetPath,
+        cancelling: false,
         error: null,
       }));
 
       try {
-        const outcome = await calculateFilesHash([targetPath], algorithms, undefined, calcId);
+        const outcome = await calculateFilesHash(
+          [targetPath],
+          retryAlgorithms,
+          (progress) => {
+            if (filesTrackerRef.current.latestId !== calcId) return;
+            scheduleFilesProgress(progress, calcId);
+          },
+          calcId,
+        );
         if (!finishCalculation(filesTrackerRef.current, calcId)) return;
+        cancelPendingFilesProgress();
+        setFilesProgress(null);
 
         const parsed = parseFilesOutcome(outcome);
         if (parsed.cancelled || !parsed.results?.length) {
-          setFilesState((prev) => ({ ...prev, retryingPath: null }));
+          setFilesState((prev) => ({ ...prev, retryingPath: null, cancelling: false }));
           return;
         }
 
         const updatedItem = parsed.results[0];
         setFilesState((prev) => {
-          if (!prev.results) return { ...prev, retryingPath: null };
+          if (!prev.results) return { ...prev, retryingPath: null, cancelling: false };
           const nextResults = prev.results.map((item) =>
             item.path === targetPath ? updatedItem : item,
           );
+          const nextCalculatedAlgorithms =
+            updatedItem.status === 'completed' ? { ...retryAlgorithms } : prev.calculatedAlgorithms;
           return {
             ...prev,
             results: nextResults,
             stats: computeFilesBatchStats(nextResults),
+            calculatedAlgorithms: nextCalculatedAlgorithms,
             retryingPath: null,
+            cancelling: false,
           };
         });
       } catch (error) {
         if (!finishCalculation(filesTrackerRef.current, calcId)) return;
+        cancelPendingFilesProgress();
+        setFilesProgress(null);
         setFilesState((prev) => ({
           ...prev,
           retryingPath: null,
+          cancelling: false,
           error: String(error),
         }));
       }
     },
-    [algorithms, hasEnabledAlgorithms],
+    [cancelPendingFilesProgress, scheduleFilesProgress],
   );
 
   const setFilesComparing = useCallback((comparing) => {
@@ -358,6 +406,8 @@ export const HashProvider = ({ children }) => {
     const calcId = beginCalculation(filesTrackerRef.current);
     if (calcId === null) return;
 
+    const snapshotAlgorithms = { ...algorithms };
+
     cancelPendingFilesProgress();
     setFilesProgress({
       currentIndex: 0,
@@ -374,6 +424,7 @@ export const HashProvider = ({ children }) => {
       ...prev,
       results: null,
       stats: null,
+      calculatedAlgorithms: null,
       error: null,
       loading: true,
       cancelling: false,
@@ -383,7 +434,7 @@ export const HashProvider = ({ children }) => {
     try {
       const outcome = await calculateFilesHash(
         filesState.paths,
-        algorithms,
+        snapshotAlgorithms,
         (progress) => {
           if (filesTrackerRef.current.latestId !== calcId) return;
           scheduleFilesProgress(progress, calcId);
@@ -400,6 +451,7 @@ export const HashProvider = ({ children }) => {
         setFilesState((prev) => ({
           ...prev,
           stats: null,
+          calculatedAlgorithms: null,
           loading: false,
           cancelling: false,
         }));
@@ -410,6 +462,7 @@ export const HashProvider = ({ children }) => {
         ...prev,
         results: parsed.results,
         stats: parsed.stats,
+        calculatedAlgorithms: parsed.results ? snapshotAlgorithms : null,
         loading: false,
         cancelling: false,
       }));
@@ -420,6 +473,7 @@ export const HashProvider = ({ children }) => {
       setFilesState((prev) => ({
         ...prev,
         stats: null,
+        calculatedAlgorithms: null,
         error: String(error),
         loading: false,
         cancelling: false,
@@ -436,7 +490,9 @@ export const HashProvider = ({ children }) => {
   const cancelFilesCalculation = useCallback(() => {
     if (!filesTrackerRef.current.loading) return;
     const activeCalcId = filesTrackerRef.current.activeId;
-    setFilesState((prev) => (prev.loading ? { ...prev, cancelling: true } : prev));
+    setFilesState((prev) =>
+      prev.loading || prev.retryingPath ? { ...prev, cancelling: true } : prev,
+    );
     cancelFilesHash(activeCalcId).catch(() => {
       // Ignore if calculation already completed
     });

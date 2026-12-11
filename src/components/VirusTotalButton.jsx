@@ -1,11 +1,11 @@
 import { useRef } from 'react';
-import { ActionIcon, Button, Tooltip } from '@mantine/core';
+import { Button, Tooltip } from '@mantine/core';
 import IconExternalLink from '@tabler/icons-react/icons/IconExternalLink';
 import { openExternalUrl } from '../services/tauri';
 import { useLocale } from '../state/settingsContext';
 import { getVirusTotalFileUrl } from '../utils/virustotal';
 
-export const VirusTotalButton = ({ hashes, onError, compact = false }) => {
+export const VirusTotalButton = ({ hashes, onError }) => {
   const { t } = useLocale();
   const openingRef = useRef(false);
   const url = getVirusTotalFileUrl(hashes);
@@ -23,16 +23,6 @@ export const VirusTotalButton = ({ hashes, onError, compact = false }) => {
       openingRef.current = false;
     }
   };
-
-  if (compact) {
-    return (
-      <Tooltip label={t.openInVirusTotal} withArrow>
-        <ActionIcon variant="subtle" size="sm" aria-label={t.openInVirusTotal} onClick={handleOpen}>
-          <IconExternalLink size={16} />
-        </ActionIcon>
-      </Tooltip>
-    );
-  }
 
   return (
     <Tooltip label={t.openInVirusTotal} withArrow>

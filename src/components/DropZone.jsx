@@ -29,7 +29,6 @@ export const DropZone = ({
   const multipleRouteRef = useRef(multipleRoute);
   const pathnameRef = useRef(pathname);
   const navigateRef = useRef(navigate);
-  const resolvingRef = useRef(false);
 
   useEffect(() => {
     onDropSingleRef.current = onDropSingle;
@@ -58,19 +57,20 @@ export const DropZone = ({
 
     let unlisten;
     let active = true;
+    let resolving = false;
 
     const isCurrentRouteBusy = () => {
-      const current = pathnameRef.current;
-      if (current === multipleRouteRef.current) return multipleBusyRef.current;
-      if (current === '/' || current === singleRouteRef.current) return singleBusyRef.current;
-      return false;
+      if (pathnameRef.current === multipleRouteRef.current) {
+        return multipleBusyRef.current;
+      }
+      return singleBusyRef.current && multipleBusyRef.current;
     };
 
     const handleDropPaths = async (rawPaths) => {
-      if (!rawPaths?.length || resolvingRef.current) return;
+      if (!rawPaths?.length || resolving) return;
       if (isCurrentRouteBusy()) return;
 
-      resolvingRef.current = true;
+      resolving = true;
       try {
         let resolved;
         try {
@@ -109,7 +109,7 @@ export const DropZone = ({
       } catch (error) {
         if (active) onErrorRef.current?.(String(error));
       } finally {
-        resolvingRef.current = false;
+        resolving = false;
       }
     };
 

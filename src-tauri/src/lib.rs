@@ -1302,7 +1302,8 @@ MD5: d41d8cd98f00b204e9800998ecf8427e\n"
             "Expected throttled progress events, got {}",
             events.len()
         );
-        assert_eq!(events.first().unwrap().overall_total_bytes, 1000);
+        assert!(events.iter().any(|e| e.overall_total_bytes == 1000));
+        assert_eq!(events.last().unwrap().overall_total_bytes, 1000);
         assert_eq!(events.last().unwrap().overall_bytes_processed, 1000);
         assert!((events.last().unwrap().overall_percentage - 100.0).abs() < f64::EPSILON);
 

@@ -1,0 +1,21 @@
+.row {
+  background-color: var(--mantine-color-body);
+}
+
+.row[data-striped] {
+  background-color: var(--table-striped-color);
+}
+
+@media (hover: hover) {
+  .row:hover {
+    background-color: var(--table-hover-color);
+  }
+}
+
+.stickyCell {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background-color: inherit;
+  box-shadow: inset -1px 0 0 var(--mantine-color-default-border);
+}

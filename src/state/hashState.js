@@ -24,6 +24,7 @@ export const INITIAL_FILES_STATE = {
   paths: [],
   results: null,
   stats: null,
+  calculatedAlgorithms: null,
   comparing: false,
   compareHash: '',
   loading: false,
@@ -175,6 +176,7 @@ export const applyFilesPathsAddition = (prevState, incomingPaths) => {
       paths: merged,
       results: null,
       stats: null,
+      calculatedAlgorithms: null,
       loading: false,
       cancelling: false,
       retryingPath: null,
@@ -195,11 +197,22 @@ export const applyFilesPathRemoval = (prevState, targetPath) => {
     paths: nextPaths,
     results: nextResults,
     stats: nextStats,
+    calculatedAlgorithms: nextResults ? prevState.calculatedAlgorithms : null,
     loading: false,
     cancelling: false,
     retryingPath: prevState.retryingPath === targetPath ? null : prevState.retryingPath,
     error: null,
   };
+};
+
+export const resolveRetryAlgorithms = (results, calculatedAlgorithms, currentAlgorithms) => {
+  const hasCompletedRows =
+    Array.isArray(results) &&
+    results.some((item) => item?.status === 'completed' && item.hashes?.length > 0);
+  if (hasCompletedRows && calculatedAlgorithms) {
+    return calculatedAlgorithms;
+  }
+  return currentAlgorithms ?? null;
 };
 
 export const hasAlgorithmDivergence = (calculatedTypes, enabledAlgorithms) => {

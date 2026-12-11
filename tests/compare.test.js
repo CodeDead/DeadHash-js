@@ -217,3 +217,33 @@ test('evaluateMultiFileComparison and detectDuplicateFiles handle large batches 
   assert.deepEqual(dupes.groupsByPath.get('/batch/file_10.bin'), { groupId: 1, count: 2 });
   assert.deepEqual(dupes.groupsByPath.get('/batch/file_1500.bin'), { groupId: 1, count: 2 });
 });
+
+test('detectDuplicateFiles separates colliding short hashes when file sizes differ', () => {
+  const results = [
+    {
+      status: 'completed',
+      path: '/small.bin',
+      hashes: [{ type: 'CRC8', hash: '05' }],
+      stats: { totalBytes: 12, elapsedMs: 0.1 },
+    },
+    {
+      status: 'completed',
+      path: '/large.bin',
+      hashes: [{ type: 'CRC8', hash: '05' }],
+      stats: { totalBytes: 4096, elapsedMs: 0.5 },
+    },
+    {
+      status: 'completed',
+      path: '/small-copy.bin',
+      hashes: [{ type: 'CRC8', hash: '05' }],
+      stats: { totalBytes: 12, elapsedMs: 0.1 },
+    },
+  ];
+
+  const dupes = detectDuplicateFiles(results);
+  assert.equal(dupes.groupCount, 1);
+  assert.equal(dupes.duplicateFileCount, 2);
+  assert.deepEqual(dupes.groupsByPath.get('/small.bin'), { groupId: 1, count: 2 });
+  assert.deepEqual(dupes.groupsByPath.get('/small-copy.bin'), { groupId: 1, count: 2 });
+  assert.equal(dupes.groupsByPath.has('/large.bin'), false);
+});

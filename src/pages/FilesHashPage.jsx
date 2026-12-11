@@ -310,7 +310,7 @@ const FilesHashPage = () => {
             </Text>
           ) : null}
 
-          {files.loading ? (
+          {isBusy ? (
             <FilesHashProgress
               cancelling={files.cancelling}
               onCancel={cancelFilesCalculation}
@@ -342,16 +342,18 @@ const FilesHashPage = () => {
             </Group>
           )}
 
-          <MultiFileHashTable
-            results={files.results}
-            compareHash={files.comparing ? files.compareHash : null}
-            stats={files.stats}
-            busy={isBusy}
-            retryingPath={files.retryingPath}
-            onRemoveFile={removeFilesPath}
-            onRetryFile={retryFilesPath}
-            onError={setFilesError}
-          />
+          {files.results?.length > 0 ? (
+            <MultiFileHashTable
+              results={files.results}
+              compareHash={files.comparing ? files.compareHash : null}
+              stats={files.stats}
+              busy={isBusy}
+              retryingPath={files.retryingPath}
+              onRemoveFile={removeFilesPath}
+              onRetryFile={retryFilesPath}
+              onError={setFilesError}
+            />
+          ) : null}
         </Stack>
       </Container>
     </>

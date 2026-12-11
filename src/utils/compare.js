@@ -177,8 +177,12 @@ export const detectDuplicateFiles = (results) => {
     for (let i = 0; i < ordered.length; i += 1) {
       parts[i] = `${ordered[i].type}:${String(ordered[i].hash ?? '').toLowerCase()}`;
     }
-    const signature = parts.join('|');
-    if (!signature) continue;
+    const hashSignature = parts.join('|');
+    if (!hashSignature) continue;
+    const signature =
+      typeof item.stats?.totalBytes === 'number'
+        ? `size:${item.stats.totalBytes}|${hashSignature}`
+        : hashSignature;
     const list = signatureToPaths.get(signature);
     if (list) {
       list.push(item.path);
