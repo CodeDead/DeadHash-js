@@ -7,7 +7,8 @@ export const useVirtualWindow = ({
   defaultViewportHeight = 520,
   overscan = 6,
 }) => {
-  const containerRef = useRef(null);
+  const containerNodeRef = useRef(null);
+  const [containerEl, setContainerEl] = useState(null);
   const rafRef = useRef(null);
   const itemHeightRef = useRef(itemHeight);
   const [windowState, setWindowState] = useState({
@@ -19,9 +20,56 @@ export const useVirtualWindow = ({
     itemHeightRef.current = itemHeight;
   }, [itemHeight]);
 
+  const scheduleScrollSync = useCallback(() => {
+    if (rafRef.current !== null) return;
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = null;
+      const el = containerNodeRef.current;
+      if (!el) return;
+      const height = itemHeightRef.current;
+      const nextRowOffset = height > 0 ? Math.floor(el.scrollTop / height) : 0;
+      const nextViewport = el.clientHeight > 0 ? Math.round(el.clientHeight) : null;
+      setWindowState((prev) => {
+        const viewportHeight = nextViewport ?? prev.viewportHeight;
+        if (prev.rowOffset === nextRowOffset && prev.viewportHeight === viewportHeight) {
+          return prev;
+        }
+        return { rowOffset: nextRowOffset, viewportHeight };
+      });
+    });
+  }, []);
+
+  const containerRef = useCallback(
+    (node) => {
+      containerNodeRef.current = node;
+      setContainerEl(node);
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      if (!node) {
+        setWindowState((prev) =>
+          prev.rowOffset === 0 && prev.viewportHeight === defaultViewportHeight
+            ? prev
+            : { rowOffset: 0, viewportHeight: defaultViewportHeight },
+        );
+        return;
+      }
+      const height = itemHeightRef.current;
+      const nextRowOffset = height > 0 ? Math.floor(node.scrollTop / height) : 0;
+      const nextViewport =
+        node.clientHeight > 0 ? Math.round(node.clientHeight) : defaultViewportHeight;
+      setWindowState((prev) =>
+        prev.rowOffset === nextRowOffset && prev.viewportHeight === nextViewport
+          ? prev
+          : { rowOffset: nextRowOffset, viewportHeight: nextViewport },
+      );
+    },
+    [defaultViewportHeight],
+  );
+
   useEffect(() => {
-    const el = containerRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    if (!containerEl || typeof ResizeObserver === 'undefined') return undefined;
 
     const updateHeight = (height) => {
       const nextHeight = Math.round(height);
@@ -36,12 +84,12 @@ export const useVirtualWindow = ({
         updateHeight(entry.contentRect.height);
       }
     });
-    observer.observe(el);
+    observer.observe(containerEl);
 
     return () => {
       observer.disconnect();
     };
-  }, []);
+  }, [containerEl]);
 
   useEffect(
     () => () => {
@@ -54,33 +102,17 @@ export const useVirtualWindow = ({
   );
 
   useEffect(() => {
-    const el = containerRef.current;
-    if (!el || itemHeight <= 0) return;
+    const el = containerNodeRef.current;
+    if (!containerEl || !el || itemHeight <= 0) return;
     const totalHeight = itemCount * itemHeight;
     const maxScrollTop = Math.max(0, totalHeight - (el.clientHeight || defaultViewportHeight));
     if (el.scrollTop > maxScrollTop) {
       el.scrollTop = maxScrollTop;
     }
-  }, [itemCount, itemHeight, defaultViewportHeight]);
+    scheduleScrollSync();
+  }, [containerEl, itemCount, itemHeight, defaultViewportHeight, scheduleScrollSync]);
 
-  const handleScroll = useCallback(() => {
-    if (rafRef.current !== null) return;
-    rafRef.current = requestAnimationFrame(() => {
-      rafRef.current = null;
-      const el = containerRef.current;
-      if (!el) return;
-      const height = itemHeightRef.current;
-      const nextRowOffset = height > 0 ? Math.floor(el.scrollTop / height) : 0;
-      const nextViewport = el.clientHeight > 0 ? Math.round(el.clientHeight) : null;
-      setWindowState((prev) => {
-        const viewportHeight = nextViewport ?? prev.viewportHeight;
-        if (prev.rowOffset === nextRowOffset && prev.viewportHeight === viewportHeight) {
-          return prev;
-        }
-        return { rowOffset: nextRowOffset, viewportHeight };
-      });
-    });
-  }, []);
+  const handleScroll = scheduleScrollSync;
 
   const range = computeVirtualRange({
     itemCount,

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  INITIAL_FILES_STATE,
   applyFilesPathRemoval,
   applyFilesPathsAddition,
   beginCalculation,
@@ -15,6 +16,7 @@ import {
   parseFilesOutcome,
   parseTextOutcome,
   removeFilePath,
+  resolveRetryAlgorithms,
 } from '../src/state/hashState.js';
 import {
   DEFAULT_SETTINGS,
@@ -313,4 +315,35 @@ test('hasAlgorithmDivergence detects when enabled algorithms differ from calcula
   assert.equal(hasAlgorithmDivergence(['MD5'], onlyMd5AndSha256), true);
   assert.equal(hasAlgorithmDivergence(['MD5', 'SHA-256', 'CRC32'], onlyMd5AndSha256), true);
   assert.equal(hasAlgorithmDivergence([], onlyMd5AndSha256), false);
+});
+
+test('calculatedAlgorithms lifecycle and resolveRetryAlgorithms maintain batch consistency', () => {
+  const batchAlgos = { md5: true, sha256: false };
+  const currentAlgos = { md5: false, sha256: true };
+
+  assert.equal(INITIAL_FILES_STATE.calculatedAlgorithms, null);
+
+  const mixedResults = [
+    { status: 'completed', path: '/a.bin', hashes: [{ type: 'MD5', hash: '111' }] },
+    { status: 'error', path: '/b.bin', error: 'Permission denied' },
+  ];
+  assert.equal(resolveRetryAlgorithms(mixedResults, batchAlgos, currentAlgos), batchAlgos);
+
+  const allFailedResults = [{ status: 'error', path: '/b.bin', error: 'Permission denied' }];
+  assert.equal(resolveRetryAlgorithms(allFailedResults, batchAlgos, currentAlgos), currentAlgos);
+
+  const stateWithResults = {
+    ...INITIAL_FILES_STATE,
+    paths: ['/a.bin', '/b.bin'],
+    results: mixedResults,
+    calculatedAlgorithms: batchAlgos,
+  };
+  const added = applyFilesPathsAddition(stateWithResults, ['/c.bin']);
+  assert.equal(added.state.calculatedAlgorithms, null);
+
+  const afterRemoveOne = applyFilesPathRemoval(stateWithResults, '/b.bin');
+  assert.equal(afterRemoveOne.calculatedAlgorithms, batchAlgos);
+
+  const afterRemoveLast = applyFilesPathRemoval(afterRemoveOne, '/a.bin');
+  assert.equal(afterRemoveLast.calculatedAlgorithms, null);
 });

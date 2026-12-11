@@ -56,6 +56,7 @@ import {
   getFileNameFromPath,
 } from '../utils/format';
 import { getVirusTotalFileUrl } from '../utils/virustotal';
+import styles from './MultiFileHashTable.module.css';
 
 const DUPLICATE_BADGE_COLORS = ['violet', 'blue', 'cyan', 'teal', 'grape', 'orange'];
 const SHORT_ALGORITHMS = new Set(['CRC1', 'CRC8', 'CRC16', 'CRC24', 'CRC32', 'XXH32']);
@@ -65,31 +66,15 @@ const SHORT_ALGO_COLUMN_WIDTH = 132;
 const DEFAULT_ALGO_COLUMN_WIDTH = 220;
 const ERROR_COLUMN_WIDTH = 360;
 const TABLE_MAX_HEIGHT = 520;
-const ROW_HEIGHT_COMPACT = 54;
-const ROW_HEIGHT_WITH_PARENT = 68;
+const ROW_HEIGHT_COMPACT = 56;
+const ROW_HEIGHT_WITH_PARENT = 72;
 const NAME_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
 const STICKY_HEADER_CELL_STYLE = {
   position: 'sticky',
   left: 0,
-  zIndex: 3,
+  zIndex: 4,
   backgroundColor: 'var(--mantine-color-body)',
-  boxShadow: 'inset -1px 0 0 var(--mantine-color-default-border)',
-};
-
-const STICKY_EVEN_CELL_STYLE = {
-  position: 'sticky',
-  left: 0,
-  zIndex: 2,
-  backgroundColor: 'var(--mantine-color-body)',
-  boxShadow: 'inset -1px 0 0 var(--mantine-color-default-border)',
-};
-
-const STICKY_ODD_CELL_STYLE = {
-  position: 'sticky',
-  left: 0,
-  zIndex: 2,
-  backgroundColor: 'var(--table-striped-color)',
   boxShadow: 'inset -1px 0 0 var(--mantine-color-default-border)',
 };
 
@@ -126,6 +111,7 @@ const MultiFileTableRow = memo(
     isStriped,
     rowHeight,
     busy,
+    retryDisabled,
     isRetryingRow,
     isRowCopied,
     copiedCellAlg,
@@ -137,13 +123,15 @@ const MultiFileTableRow = memo(
     onRetryFile,
   }) => {
     const { row, path, fileName, hashByType, formattedSize, virusTotalUrl } = entry;
-    const rowBg = isStriped ? 'var(--table-striped-color)' : 'var(--mantine-color-body)';
-    const stickyStyle = isStriped ? STICKY_ODD_CELL_STYLE : STICKY_EVEN_CELL_STYLE;
 
     if (row.status === 'error') {
       return (
-        <Table.Tr style={{ height: rowHeight, backgroundColor: rowBg }}>
-          <Table.Td style={stickyStyle}>
+        <Table.Tr
+          className={styles.row}
+          data-striped={isStriped || undefined}
+          style={{ height: rowHeight }}
+        >
+          <Table.Td className={styles.stickyCell}>
             <Group gap={6} wrap="nowrap" miw={0}>
               <ThemeIcon color="red" variant="light" size="xs">
                 <IconAlertCircle size={12} />
@@ -167,7 +155,7 @@ const MultiFileTableRow = memo(
                   variant="subtle"
                   size="sm"
                   loading={isRetryingRow}
-                  disabled={busy && !isRetryingRow}
+                  disabled={(busy && !isRetryingRow) || retryDisabled}
                   title={labels.retryFile}
                   aria-label={labels.retryFile}
                   onClick={() => onRetryFile(path)}
@@ -205,8 +193,12 @@ const MultiFileTableRow = memo(
       : null;
 
     return (
-      <Table.Tr style={{ height: rowHeight, backgroundColor: rowBg }}>
-        <Table.Td style={stickyStyle}>
+      <Table.Tr
+        className={styles.row}
+        data-striped={isStriped || undefined}
+        style={{ height: rowHeight }}
+      >
+        <Table.Td className={styles.stickyCell}>
           <Group gap={6} wrap="nowrap" miw={0}>
             {rowMatched ? (
               <ThemeIcon color="green" variant="light" size="xs">
@@ -348,7 +340,7 @@ export const MultiFileHashTable = memo(
     const { t } = useLocale();
     const { uppercaseHashes } = useHashDisplay();
     const { setUppercaseHashes } = useSettingsActions();
-    const { algorithms } = useHashAlgorithms();
+    const { algorithms, hasEnabledAlgorithms } = useHashAlgorithms();
     const [copiedResultsRef, setCopiedResultsRef] = useState(null);
     const [copiedTarget, setCopiedTarget] = useState(null);
     const [searchQuery, setSearchQuery] = useState('');
@@ -379,7 +371,7 @@ export const MultiFileHashTable = memo(
     }, []);
 
     useEffect(() => {
-      if (!contextMenu) return undefined;
+      if (!contextMenu || !results?.length) return undefined;
       const close = () => setContextMenu(null);
       window.addEventListener('click', close);
       window.addEventListener('contextmenu', close, true);
@@ -391,7 +383,7 @@ export const MultiFileHashTable = memo(
         window.removeEventListener('scroll', close, true);
         window.removeEventListener('blur', close);
       };
-    }, [contextMenu]);
+    }, [contextMenu, results]);
 
     const indexedRows = useMemo(() => {
       if (!Array.isArray(results)) return [];
@@ -539,6 +531,9 @@ export const MultiFileHashTable = memo(
           const cmp = NAME_COLLATOR.compare(a.fileName, b.fileName);
           return sortBy === 'name-asc' ? cmp : -cmp;
         }
+        if (a.sizeBytes < 0 && b.sizeBytes < 0) return 0;
+        if (a.sizeBytes < 0) return 1;
+        if (b.sizeBytes < 0) return -1;
         return sortBy === 'size-desc' ? b.sizeBytes - a.sizeBytes : a.sizeBytes - b.sizeBytes;
       });
     }, [indexedRows, deferredSearchQuery, effectiveStatusFilter, comparison, duplicates, sortBy]);
@@ -697,6 +692,7 @@ export const MultiFileHashTable = memo(
     }
 
     const totalColumns = 2 + Math.max(algorithmColumns.length, 1);
+    const retryDisabled = completedResults.length === 0 && !hasEnabledAlgorithms;
     const visibleEntries = displayedEntries.slice(startIndex, endIndex);
 
     return (
@@ -867,9 +863,8 @@ export const MultiFileHashTable = memo(
             style={{ maxHeight: TABLE_MAX_HEIGHT, overflow: 'auto', position: 'relative' }}
           >
             <Table
-              highlightOnHover
               stickyHeader
-              verticalSpacing="xs"
+              verticalSpacing={6}
               horizontalSpacing="sm"
               style={{ tableLayout: 'fixed', width: totalTableWidth, minWidth: '100%' }}
             >
@@ -953,6 +948,7 @@ export const MultiFileHashTable = memo(
                           isStriped={absoluteIndex % 2 === 1}
                           rowHeight={rowHeight}
                           busy={busy}
+                          retryDisabled={retryDisabled}
                           isRetryingRow={retryingPath === entry.path}
                           isRowCopied={isRowCopied}
                           copiedCellAlg={copiedCellAlg}
