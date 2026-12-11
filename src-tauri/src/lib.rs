@@ -6,7 +6,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use hasher::{
     FileHashOutcome, HashOptions, HashProgress, HashResult, hash_bytes_cancellable,
@@ -20,6 +20,7 @@ use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
 static TEMP_FILE_COUNTER: AtomicU64 = AtomicU64::new(0);
+const BATCH_PROGRESS_INTERVAL: Duration = Duration::from_millis(50);
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -69,11 +70,23 @@ struct FileExportEntry {
     hashes: Vec<HashResult>,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(tag = "status", rename_all = "camelCase")]
 enum TextHashOutcome {
-    Completed { hashes: Vec<HashResult> },
+    #[serde(rename_all = "camelCase")]
+    Completed {
+        hashes: Vec<HashResult>,
+        total_bytes: u64,
+        elapsed_ms: f64,
+    },
     Cancelled,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+struct ResolvedPaths {
+    files: Vec<String>,
+    had_directory: bool,
 }
 
 struct ActiveCalculation {
@@ -452,23 +465,53 @@ where
         });
     }
 
-    let planned_sizes: Vec<u64> = file_paths
-        .iter()
-        .map(|p| {
-            fs::metadata(p)
-                .ok()
-                .filter(|m| m.is_file())
-                .map_or(0, |m| m.len())
-        })
-        .collect();
-    let mut overall_total_bytes: u64 = planned_sizes
-        .iter()
-        .copied()
-        .fold(0u64, u64::saturating_add);
+    let mut last_emit: Option<Instant> = None;
+    let mut emit_progress = |progress: FilesHashProgress, force: bool| {
+        let should_emit =
+            force || last_emit.is_none_or(|prev| prev.elapsed() >= BATCH_PROGRESS_INTERVAL);
+        if should_emit {
+            on_progress(progress);
+            last_emit = Some(Instant::now());
+        }
+    };
+
+    let mut planned_sizes = Vec::with_capacity(total_files);
+    let mut overall_total_bytes: u64 = 0;
+    let scan_started_at = Instant::now();
+    for (scan_idx, p) in file_paths.iter().enumerate() {
+        if cancel_flag.load(Ordering::Relaxed) {
+            return Ok(FilesHashOutcome::Cancelled);
+        }
+        let size = fs::metadata(p)
+            .ok()
+            .filter(|m| m.is_file())
+            .map_or(0, |m| m.len());
+        planned_sizes.push(size);
+        overall_total_bytes = overall_total_bytes.saturating_add(size);
+
+        if scan_started_at.elapsed() >= BATCH_PROGRESS_INTERVAL {
+            emit_progress(
+                FilesHashProgress {
+                    current_index: 0,
+                    total_files,
+                    current_file_path: file_paths[scan_idx].clone(),
+                    file_bytes_processed: 0,
+                    file_total_bytes: size,
+                    file_percentage: 0.0,
+                    overall_bytes_processed: 0,
+                    overall_total_bytes,
+                    overall_percentage: 0.0,
+                },
+                false,
+            );
+        }
+    }
+
     let mut completed_bytes: u64 = 0;
     let mut results = Vec::with_capacity(total_files);
     let started_at = Instant::now();
     let last_file_path = file_paths.last().cloned().unwrap_or_default();
+    let mut last_file_bytes: u64 = 0;
 
     for (index, file_path) in file_paths.into_iter().enumerate() {
         if cancel_flag.load(Ordering::Relaxed) {
@@ -481,17 +524,20 @@ where
         } else {
             ((index as f64 / total_files as f64) * 100.0).clamp(0.0, 99.9)
         };
-        on_progress(FilesHashProgress {
-            current_index: index,
-            total_files,
-            current_file_path: file_path.clone(),
-            file_bytes_processed: 0,
-            file_total_bytes: planned_size,
-            file_percentage: 0.0,
-            overall_bytes_processed: completed_bytes,
-            overall_total_bytes,
-            overall_percentage: initial_overall_percentage,
-        });
+        emit_progress(
+            FilesHashProgress {
+                current_index: index,
+                total_files,
+                current_file_path: file_path.clone(),
+                file_bytes_processed: 0,
+                file_total_bytes: planned_size,
+                file_percentage: 0.0,
+                overall_bytes_processed: completed_bytes,
+                overall_total_bytes,
+                overall_percentage: initial_overall_percentage,
+            },
+            index == 0,
+        );
 
         let path_ref = PathBuf::from(&file_path);
         let base_overall_without_current = overall_total_bytes.saturating_sub(planned_size);
@@ -507,17 +553,20 @@ where
                 (((index as f64 + (p.percentage / 100.0)) / total_files as f64) * 100.0)
                     .clamp(0.0, 99.9)
             };
-            on_progress(FilesHashProgress {
-                current_index: index,
-                total_files,
-                current_file_path: file_path.clone(),
-                file_bytes_processed: p.bytes_processed,
-                file_total_bytes: p.total_bytes,
-                file_percentage: p.percentage,
-                overall_bytes_processed: overall_processed,
-                overall_total_bytes: effective_overall_total,
-                overall_percentage,
-            });
+            emit_progress(
+                FilesHashProgress {
+                    current_index: index,
+                    total_files,
+                    current_file_path: file_path.clone(),
+                    file_bytes_processed: p.bytes_processed,
+                    file_total_bytes: p.total_bytes,
+                    file_percentage: p.percentage,
+                    overall_bytes_processed: overall_processed,
+                    overall_total_bytes: effective_overall_total,
+                    overall_percentage,
+                },
+                false,
+            );
         });
 
         match outcome {
@@ -529,6 +578,7 @@ where
             }) => {
                 overall_total_bytes = base_overall_without_current.saturating_add(total_bytes);
                 completed_bytes = completed_bytes.saturating_add(total_bytes);
+                last_file_bytes = total_bytes;
                 results.push(FileBatchItemOutcome::Completed {
                     path: file_path,
                     hashes,
@@ -538,6 +588,7 @@ where
             }
             Err(error) => {
                 overall_total_bytes = base_overall_without_current;
+                last_file_bytes = 0;
                 results.push(FileBatchItemOutcome::Error {
                     path: file_path,
                     error,
@@ -550,17 +601,20 @@ where
         return Ok(FilesHashOutcome::Cancelled);
     }
 
-    on_progress(FilesHashProgress {
-        current_index: total_files.saturating_sub(1),
-        total_files,
-        current_file_path: last_file_path,
-        file_bytes_processed: 0,
-        file_total_bytes: 0,
-        file_percentage: 100.0,
-        overall_bytes_processed: completed_bytes,
-        overall_total_bytes: completed_bytes,
-        overall_percentage: 100.0,
-    });
+    emit_progress(
+        FilesHashProgress {
+            current_index: total_files.saturating_sub(1),
+            total_files,
+            current_file_path: last_file_path,
+            file_bytes_processed: last_file_bytes,
+            file_total_bytes: last_file_bytes,
+            file_percentage: 100.0,
+            overall_bytes_processed: completed_bytes,
+            overall_total_bytes: completed_bytes,
+            overall_percentage: 100.0,
+        },
+        true,
+    );
 
     Ok(FilesHashOutcome::Completed {
         results,
@@ -635,6 +689,85 @@ fn cancel_files_hash(
     cancel_state.0.cancel(calc_id)
 }
 
+fn collect_directory_files(
+    dir: &Path,
+    recursive: bool,
+    visited_dirs: &mut HashSet<PathBuf>,
+    seen_files: &mut HashSet<String>,
+    out: &mut Vec<String>,
+) {
+    let canonical = fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    if !visited_dirs.insert(canonical) {
+        return;
+    }
+
+    let Ok(read_dir) = fs::read_dir(dir) else {
+        return;
+    };
+
+    let mut entries: Vec<PathBuf> = read_dir
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .collect();
+    entries.sort();
+
+    for entry_path in entries {
+        let Ok(metadata) = fs::metadata(&entry_path) else {
+            continue;
+        };
+        if metadata.is_file() {
+            let path_str = entry_path.to_string_lossy().into_owned();
+            if seen_files.insert(path_str.clone()) {
+                out.push(path_str);
+            }
+        } else if metadata.is_dir() && recursive {
+            collect_directory_files(&entry_path, recursive, visited_dirs, seen_files, out);
+        }
+    }
+}
+
+fn collect_paths_from_inputs(paths: &[String], recursive: bool) -> ResolvedPaths {
+    let mut files = Vec::new();
+    let mut visited_dirs = HashSet::new();
+    let mut seen_files = HashSet::new();
+    let mut had_directory = false;
+
+    for raw in paths {
+        if raw.is_empty() {
+            continue;
+        }
+        let path = Path::new(raw);
+        if fs::metadata(path).is_ok_and(|meta| meta.is_dir()) {
+            had_directory = true;
+            collect_directory_files(
+                path,
+                recursive,
+                &mut visited_dirs,
+                &mut seen_files,
+                &mut files,
+            );
+        } else if seen_files.insert(raw.clone()) {
+            files.push(raw.clone());
+        }
+    }
+
+    ResolvedPaths {
+        files,
+        had_directory,
+    }
+}
+
+#[tauri::command]
+async fn resolve_dropped_paths(
+    paths: Vec<String>,
+    recursive: Option<bool>,
+) -> Result<ResolvedPaths, String> {
+    let recursive = recursive.unwrap_or(true);
+    tokio::task::spawn_blocking(move || collect_paths_from_inputs(&paths, recursive))
+        .await
+        .map_err(|err| format!("Path resolution task failed: {err}"))
+}
+
 #[tauri::command]
 async fn calculate_text_hash(
     text: String,
@@ -648,15 +781,24 @@ async fn calculate_text_hash(
 
     let task_cancel = Arc::clone(&cancel_flag);
     let join_result = tokio::task::spawn_blocking(move || {
-        hash_bytes_cancellable(text.as_bytes(), &options, &task_cancel)
+        let total_bytes = text.len() as u64;
+        let started_at = Instant::now();
+        let maybe_hashes = hash_bytes_cancellable(text.as_bytes(), &options, &task_cancel);
+        let elapsed_ms = started_at.elapsed().as_secs_f64() * 1000.0;
+        (maybe_hashes, total_bytes, elapsed_ms)
     })
     .await;
 
     cancel_state.0.clear_if_same(&cancel_flag);
 
-    let maybe_hashes = join_result.map_err(|err| format!("Hash task failed: {err}"))?;
+    let (maybe_hashes, total_bytes, elapsed_ms) =
+        join_result.map_err(|err| format!("Hash task failed: {err}"))?;
     Ok(match maybe_hashes {
-        Some(hashes) => TextHashOutcome::Completed { hashes },
+        Some(hashes) => TextHashOutcome::Completed {
+            hashes,
+            total_bytes,
+            elapsed_ms,
+        },
         None => TextHashOutcome::Cancelled,
     })
 }
@@ -809,6 +951,7 @@ pub fn run() {
             cancel_file_hash,
             calculate_files_hash,
             cancel_files_hash,
+            resolve_dropped_paths,
             calculate_text_hash,
             cancel_text_hash,
             export_hashes,
@@ -1071,5 +1214,98 @@ MD5: d41d8cd98f00b204e9800998ecf8427e\n"
         )
         .unwrap();
         assert_eq!(outcome, FilesHashOutcome::Cancelled);
+    }
+
+    #[test]
+    fn resolves_directories_recursively_and_preserves_regular_files() {
+        let dir =
+            std::env::temp_dir().join(format!("deadhash_resolve_test_{}", std::process::id()));
+        let nested = dir.join("sub");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&nested).unwrap();
+
+        let file_a = dir.join("a.txt");
+        let file_b = dir.join("b.txt");
+        let file_c = nested.join("c.txt");
+        fs::write(&file_a, b"a").unwrap();
+        fs::write(&file_b, b"b").unwrap();
+        fs::write(&file_c, b"c").unwrap();
+
+        let a_str = file_a.to_string_lossy().into_owned();
+        let b_str = file_b.to_string_lossy().into_owned();
+        let c_str = file_c.to_string_lossy().into_owned();
+        let dir_str = dir.to_string_lossy().into_owned();
+
+        let files_only = collect_paths_from_inputs(&[a_str.clone(), a_str.clone()], true);
+        assert!(!files_only.had_directory);
+        assert_eq!(files_only.files, vec![a_str.clone()]);
+
+        let shallow = collect_paths_from_inputs(std::slice::from_ref(&dir_str), false);
+        assert!(shallow.had_directory);
+        assert_eq!(shallow.files, vec![a_str.clone(), b_str.clone()]);
+
+        let deep = collect_paths_from_inputs(std::slice::from_ref(&dir_str), true);
+        assert!(deep.had_directory);
+        assert_eq!(deep.files, vec![a_str, b_str, c_str]);
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            let loop_link = nested.join("loop_back");
+            symlink(&dir, &loop_link).unwrap();
+            let with_loop = collect_paths_from_inputs(std::slice::from_ref(&dir_str), true);
+            assert!(with_loop.had_directory);
+            assert_eq!(with_loop.files.len(), 3);
+        }
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn throttles_batch_progress_emissions_for_many_small_files() {
+        let dir =
+            std::env::temp_dir().join(format!("deadhash_throttle_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+
+        let mut paths = Vec::with_capacity(200);
+        for i in 0..200 {
+            let file_path = dir.join(format!("file_{i:03}.txt"));
+            fs::write(&file_path, b"hello").unwrap();
+            paths.push(file_path.to_string_lossy().into_owned());
+        }
+
+        let options = HashOptions {
+            md5: true,
+            ..HashOptions::default()
+        };
+        let cancel_flag = AtomicBool::new(false);
+        let mut events = Vec::new();
+
+        let outcome = hash_files_batch(paths, &options, &cancel_flag, |p| events.push(p)).unwrap();
+        match outcome {
+            FilesHashOutcome::Completed {
+                results,
+                total_bytes,
+                ..
+            } => {
+                assert_eq!(results.len(), 200);
+                assert_eq!(total_bytes, 1000);
+            }
+            FilesHashOutcome::Cancelled => panic!("Expected completed batch"),
+        }
+
+        // Unthrottled code emitted 3 * 200 + 1 = 601 events; throttled must emit far fewer.
+        assert!(events.len() >= 2, "Expected initial and final events");
+        assert!(
+            events.len() < 100,
+            "Expected throttled progress events, got {}",
+            events.len()
+        );
+        assert_eq!(events.first().unwrap().overall_total_bytes, 1000);
+        assert_eq!(events.last().unwrap().overall_bytes_processed, 1000);
+        assert!((events.last().unwrap().overall_percentage - 100.0).abs() < f64::EPSILON);
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

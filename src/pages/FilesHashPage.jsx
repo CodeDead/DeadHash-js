@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { memo, useEffect, useMemo, useRef } from 'react';
 import {
   ActionIcon,
   Button,
@@ -7,19 +7,24 @@ import {
   Container,
   Group,
   Progress,
-  ScrollArea,
   Stack,
   Text,
-  Tooltip,
 } from '@mantine/core';
+import IconFolderPlus from '@tabler/icons-react/icons/IconFolderPlus';
 import IconPlus from '@tabler/icons-react/icons/IconPlus';
 import IconX from '@tabler/icons-react/icons/IconX';
 import { AlertModal } from '../components/AlertModal';
+import { AlgorithmsPopover } from '../components/AlgorithmsPopover';
 import { CompareHashInput } from '../components/CompareHashInput';
 import { ExportButton } from '../components/ExportButton';
 import { MultiFileHashTable } from '../components/MultiFileHashTable';
 import { PageHeader } from '../components/PageHeader';
-import { selectMultipleFilesDialog } from '../services/tauri';
+import { useVirtualWindow } from '../hooks/useVirtualWindow';
+import {
+  resolveInputPaths,
+  selectFolderDialog,
+  selectMultipleFilesDialog,
+} from '../services/tauri';
 import {
   useHashActions,
   useHashAlgorithms,
@@ -29,11 +34,80 @@ import {
 import { useLocale } from '../state/settingsContext';
 import { formatBytes, getFileNameFromPath } from '../utils/format';
 
+const SELECTED_LIST_MAX_HEIGHT = 180;
+const SELECTED_ITEM_HEIGHT = 44;
+
+const clampDisplayPercentage = (raw) =>
+  raw >= 100 ? 100 : Math.min(99, Math.max(0, Math.floor(raw)));
+
+const SelectedFilesList = memo(({ paths, disabled, removeLabel, onRemove }) => {
+  const { containerRef, handleScroll, startIndex, endIndex, topSpacerHeight, bottomSpacerHeight } =
+    useVirtualWindow({
+      itemCount: paths.length,
+      itemHeight: SELECTED_ITEM_HEIGHT,
+      defaultViewportHeight: SELECTED_LIST_MAX_HEIGHT,
+      overscan: 6,
+    });
+
+  if (paths.length === 0) return null;
+
+  const visiblePaths = paths.slice(startIndex, endIndex);
+
+  return (
+    <div
+      ref={containerRef}
+      onScroll={handleScroll}
+      style={{ maxHeight: SELECTED_LIST_MAX_HEIGHT, overflowY: 'auto', paddingRight: 4 }}
+    >
+      {topSpacerHeight > 0 ? <div aria-hidden="true" style={{ height: topSpacerHeight }} /> : null}
+      {visiblePaths.map((filePath) => {
+        const fileName = getFileNameFromPath(filePath);
+        return (
+          <Group
+            key={filePath}
+            justify="space-between"
+            align="center"
+            gap="xs"
+            wrap="nowrap"
+            h={SELECTED_ITEM_HEIGHT}
+          >
+            <Stack gap={0} flex={1} miw={0}>
+              <Text size="sm" fw={500} truncate="end" title={filePath}>
+                {fileName}
+              </Text>
+              <Text size="xs" c="dimmed" truncate="end" title={filePath}>
+                {filePath}
+              </Text>
+            </Stack>
+            <ActionIcon
+              variant="subtle"
+              size="sm"
+              color="gray"
+              disabled={disabled}
+              title={removeLabel}
+              aria-label={removeLabel}
+              onClick={() => onRemove(filePath)}
+            >
+              <IconX size={15} />
+            </ActionIcon>
+          </Group>
+        );
+      })}
+      {bottomSpacerHeight > 0 ? (
+        <div aria-hidden="true" style={{ height: bottomSpacerHeight }} />
+      ) : null}
+    </div>
+  );
+});
+
+SelectedFilesList.displayName = 'SelectedFilesList';
+
 const FilesHashProgress = ({ cancelling, onCancel, cancelLabel, progressCounterTemplate }) => {
   const progress = useHashFilesProgress();
-  const rawPercentage = progress?.overallPercentage ?? 0;
-  const displayPercentage =
-    rawPercentage >= 100 ? 100 : Math.min(99, Math.max(0, Math.floor(rawPercentage)));
+  const rawOverallPercentage = progress?.overallPercentage ?? 0;
+  const displayOverallPercentage = clampDisplayPercentage(rawOverallPercentage);
+  const rawFilePercentage = progress?.filePercentage ?? 0;
+  const displayFilePercentage = clampDisplayPercentage(rawFilePercentage);
   const totalFiles = progress?.totalFiles ?? 0;
   const currentFileNumber =
     totalFiles > 0 ? Math.min(totalFiles, (progress?.currentIndex ?? 0) + 1) : 0;
@@ -41,29 +115,42 @@ const FilesHashProgress = ({ cancelling, onCancel, cancelLabel, progressCounterT
 
   return (
     <Group align="center" gap="md" wrap="nowrap">
-      <Stack flex={1} gap={4} miw={0}>
-        <Group justify="space-between" gap="xs" wrap="nowrap">
-          <Text size="xs" fw={500}>
-            {progressCounterTemplate
-              .replace('{current}', String(currentFileNumber))
-              .replace('{total}', String(totalFiles))}
-          </Text>
-          {currentFileName ? (
-            <Text size="xs" c="dimmed" truncate="end" maw="60%">
-              {currentFileName}
+      <Stack flex={1} gap={6} miw={0}>
+        <Stack gap={4}>
+          <Group justify="space-between" gap="xs" wrap="nowrap">
+            <Text size="xs" fw={500}>
+              {progressCounterTemplate
+                .replace('{current}', String(currentFileNumber))
+                .replace('{total}', String(totalFiles))}
             </Text>
-          ) : null}
-        </Group>
-        <Progress value={rawPercentage} animated />
-        <Group justify="space-between">
-          <Text size="xs" c="dimmed">
-            {formatBytes(progress?.overallBytesProcessed ?? 0)} /{' '}
-            {formatBytes(progress?.overallTotalBytes ?? 0)}
-          </Text>
-          <Text size="xs" c="dimmed">
-            {displayPercentage}%
-          </Text>
-        </Group>
+            <Text size="xs" c="dimmed">
+              {formatBytes(progress?.overallBytesProcessed ?? 0)} /{' '}
+              {formatBytes(progress?.overallTotalBytes ?? 0)} · {displayOverallPercentage}%
+            </Text>
+          </Group>
+          <Progress value={rawOverallPercentage} transitionDuration={0} animated />
+        </Stack>
+
+        {currentFileName ? (
+          <Stack gap={3}>
+            <Group justify="space-between" gap="xs" wrap="nowrap">
+              <Text size="xs" c="dimmed" truncate="end" maw="60%">
+                {currentFileName}
+              </Text>
+              <Text size="xs" c="dimmed">
+                {formatBytes(progress?.fileBytesProcessed ?? 0)} /{' '}
+                {formatBytes(progress?.fileTotalBytes ?? 0)} · {displayFilePercentage}%
+              </Text>
+            </Group>
+            <Progress
+              value={rawFilePercentage}
+              size="xs"
+              color="gray"
+              transitionDuration={0}
+              animated
+            />
+          </Stack>
+        ) : null}
       </Stack>
       <Button variant="default" disabled={cancelling} loading={cancelling} onClick={onCancel}>
         {cancelLabel}
@@ -79,6 +166,7 @@ const FilesHashPage = () => {
   const {
     addFilesPaths,
     removeFilesPath,
+    retryFilesPath,
     setFilesComparing,
     setFilesCompareHash,
     setFilesError,
@@ -86,13 +174,14 @@ const FilesHashPage = () => {
     cancelFilesCalculation,
   } = useHashActions();
 
+  const isBusy = files.loading || Boolean(files.retryingPath);
   const selectingRef = useRef(false);
-  const loadingRef = useRef(files.loading);
+  const busyRef = useRef(isBusy);
   const mountedRef = useRef(true);
 
   useEffect(() => {
-    loadingRef.current = files.loading;
-  }, [files.loading]);
+    busyRef.current = isBusy;
+  }, [isBusy]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -102,12 +191,31 @@ const FilesHashPage = () => {
   }, []);
 
   const handleAddFiles = async () => {
-    if (files.loading || selectingRef.current) return;
+    if (isBusy || selectingRef.current) return;
     selectingRef.current = true;
     try {
       const selected = await selectMultipleFilesDialog();
-      if (selected.length > 0 && mountedRef.current && !loadingRef.current) {
+      if (selected.length > 0 && mountedRef.current && !busyRef.current) {
         addFilesPaths(selected);
+      }
+    } catch (error) {
+      if (mountedRef.current) setFilesError(String(error));
+    } finally {
+      selectingRef.current = false;
+    }
+  };
+
+  const handleAddFolder = async () => {
+    if (isBusy || selectingRef.current) return;
+    selectingRef.current = true;
+    try {
+      const folders = await selectFolderDialog();
+      if (folders.length > 0 && mountedRef.current && !busyRef.current) {
+        const resolved = await resolveInputPaths(folders, true);
+        const expanded = Array.isArray(resolved?.files) ? resolved.files : [];
+        if (expanded.length > 0 && mountedRef.current && !busyRef.current) {
+          addFilesPaths(expanded);
+        }
       }
     } catch (error) {
       if (mountedRef.current) setFilesError(String(error));
@@ -154,56 +262,31 @@ const FilesHashPage = () => {
                     ? t.filesSelected.replace('{x}', String(files.paths.length))
                     : t.noFilesSelected}
                 </Text>
-                <Button
-                  leftSection={<IconPlus size={16} />}
-                  disabled={files.loading}
-                  onClick={handleAddFiles}
-                >
-                  {t.addFiles}
-                </Button>
+                <Group gap="xs">
+                  <Button
+                    variant="default"
+                    leftSection={<IconFolderPlus size={16} />}
+                    disabled={isBusy}
+                    onClick={handleAddFolder}
+                  >
+                    {t.addFolder}
+                  </Button>
+                  <Button
+                    leftSection={<IconPlus size={16} />}
+                    disabled={isBusy}
+                    onClick={handleAddFiles}
+                  >
+                    {t.addFiles}
+                  </Button>
+                </Group>
               </Group>
 
-              {files.paths.length > 0 ? (
-                <ScrollArea.Autosize mah={180} offsetScrollbars>
-                  <Stack gap={6}>
-                    {files.paths.map((filePath) => {
-                      const fileName = getFileNameFromPath(filePath);
-                      return (
-                        <Group
-                          key={filePath}
-                          justify="space-between"
-                          align="center"
-                          gap="xs"
-                          wrap="nowrap"
-                        >
-                          <Stack gap={0} flex={1} miw={0}>
-                            <Text size="sm" fw={500} truncate="end">
-                              {fileName}
-                            </Text>
-                            <Tooltip label={filePath} multiline maw={480} withArrow openDelay={300}>
-                              <Text size="xs" c="dimmed" truncate="end">
-                                {filePath}
-                              </Text>
-                            </Tooltip>
-                          </Stack>
-                          <Tooltip label={t.removeFile} withArrow>
-                            <ActionIcon
-                              variant="subtle"
-                              size="sm"
-                              color="gray"
-                              disabled={files.loading}
-                              aria-label={t.removeFile}
-                              onClick={() => removeFilesPath(filePath)}
-                            >
-                              <IconX size={15} />
-                            </ActionIcon>
-                          </Tooltip>
-                        </Group>
-                      );
-                    })}
-                  </Stack>
-                </ScrollArea.Autosize>
-              ) : null}
+              <SelectedFilesList
+                paths={files.paths}
+                disabled={isBusy}
+                removeLabel={t.removeFile}
+                onRemove={removeFilesPath}
+              />
 
               <Checkbox
                 checked={files.comparing}
@@ -238,7 +321,7 @@ const FilesHashPage = () => {
             <Group justify="space-between" align="center">
               <Group gap="xs">
                 {canClear ? (
-                  <Button variant="default" onClick={clearFiles}>
+                  <Button variant="default" disabled={isBusy} onClick={clearFiles}>
                     {t.clear}
                   </Button>
                 ) : null}
@@ -247,12 +330,15 @@ const FilesHashPage = () => {
                 ) : null}
               </Group>
 
-              <Button
-                disabled={files.paths.length === 0 || !hasEnabledAlgorithms}
-                onClick={runFilesCalculation}
-              >
-                {t.calculate}
-              </Button>
+              <Group gap="xs">
+                <AlgorithmsPopover disabled={isBusy} />
+                <Button
+                  disabled={files.paths.length === 0 || !hasEnabledAlgorithms || isBusy}
+                  onClick={runFilesCalculation}
+                >
+                  {t.calculate}
+                </Button>
+              </Group>
             </Group>
           )}
 
@@ -260,6 +346,10 @@ const FilesHashPage = () => {
             results={files.results}
             compareHash={files.comparing ? files.compareHash : null}
             stats={files.stats}
+            busy={isBusy}
+            retryingPath={files.retryingPath}
+            onRemoveFile={removeFilesPath}
+            onRetryFile={retryFilesPath}
             onError={setFilesError}
           />
         </Stack>

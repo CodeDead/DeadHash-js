@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { Divider, NavLink, Stack } from '@mantine/core';
+import { Divider, Loader, NavLink, Stack } from '@mantine/core';
 import IconFile from '@tabler/icons-react/icons/IconFile';
 import IconFiles from '@tabler/icons-react/icons/IconFiles';
 import IconFileText from '@tabler/icons-react/icons/IconFileText';
@@ -9,10 +9,12 @@ import IconInfoCircle from '@tabler/icons-react/icons/IconInfoCircle';
 import IconKey from '@tabler/icons-react/icons/IconKey';
 import IconSettings from '@tabler/icons-react/icons/IconSettings';
 import { openHelpDocumentation } from '../services/tauri';
+import { useHashLoadingStatus } from '../state/hashContext';
 import { useLocale } from '../state/settingsContext';
 
 export const AppNavbar = ({ onNavigate, onError }) => {
   const { t } = useLocale();
+  const { fileLoading, filesLoading, textLoading } = useHashLoadingStatus();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const openingHelpRef = useRef(false);
@@ -51,18 +53,21 @@ export const AppNavbar = ({ onNavigate, onError }) => {
         <NavLink
           label={t.file}
           leftSection={<IconFile size={16} />}
+          rightSection={fileLoading ? <Loader size={14} /> : null}
           active={isFileRoute}
           onClick={() => goTo('/file')}
         />
         <NavLink
           label={t.files}
           leftSection={<IconFiles size={16} />}
+          rightSection={filesLoading ? <Loader size={14} /> : null}
           active={pathname === '/files'}
           onClick={() => goTo('/files')}
         />
         <NavLink
           label={t.text}
           leftSection={<IconFileText size={16} />}
+          rightSection={textLoading ? <Loader size={14} /> : null}
           active={pathname === '/text'}
           onClick={() => goTo('/text')}
         />

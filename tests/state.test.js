@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  applyFilesPathRemoval,
+  applyFilesPathsAddition,
   beginCalculation,
+  computeFilesBatchStats,
   createCalcTracker,
   finishCalculation,
+  hasAlgorithmDivergence,
   invalidateCalculation,
   loadInitialAlgorithms,
   mergeFilePaths,
@@ -96,12 +100,27 @@ test('hash outcome parsers and initial algorithm loader handle completed and can
   assert.deepEqual(parseTextOutcome({ status: 'cancelled' }), {
     cancelled: true,
     hashes: null,
+    stats: null,
   });
+  assert.deepEqual(
+    parseTextOutcome({
+      status: 'completed',
+      hashes: [{ type: 'SHA-256', hash: 'def' }],
+      totalBytes: 5,
+      elapsedMs: 0.4,
+    }),
+    {
+      cancelled: false,
+      hashes: [{ type: 'SHA-256', hash: 'def' }],
+      stats: { totalBytes: 5, elapsedMs: 0.4 },
+    },
+  );
   assert.deepEqual(
     parseTextOutcome({ status: 'completed', hashes: [{ type: 'SHA-256', hash: 'def' }] }),
     {
       cancelled: false,
       hashes: [{ type: 'SHA-256', hash: 'def' }],
+      stats: null,
     },
   );
 
@@ -199,4 +218,99 @@ test('parseFilesOutcome handles cancelled, completed, and mixed error batch payl
       },
     },
   );
+});
+
+test('applyFilesPathsAddition preserves results on duplicate-only drops and resets on new paths', () => {
+  const prevState = {
+    paths: ['/a.bin', '/b.bin'],
+    results: [
+      {
+        status: 'completed',
+        path: '/a.bin',
+        hashes: [{ type: 'MD5', hash: '111' }],
+        stats: { totalBytes: 10, elapsedMs: 1.0 },
+      },
+    ],
+    stats: { totalBytes: 10, elapsedMs: 1.0, completedCount: 1, errorCount: 0 },
+    comparing: false,
+    compareHash: '',
+    loading: false,
+    cancelling: false,
+    retryingPath: null,
+    error: null,
+  };
+
+  const noop = applyFilesPathsAddition(prevState, ['/a.bin', '/b.bin']);
+  assert.equal(noop.changed, false);
+  assert.equal(noop.state, prevState);
+
+  const added = applyFilesPathsAddition(prevState, ['/b.bin', '/c.bin']);
+  assert.equal(added.changed, true);
+  assert.deepEqual(added.state.paths, ['/a.bin', '/b.bin', '/c.bin']);
+  assert.equal(added.state.results, null);
+  assert.equal(added.state.stats, null);
+});
+
+test('applyFilesPathRemoval recalculates batch stats from remaining results', () => {
+  const prevState = {
+    paths: ['/a.bin', '/b.bin', '/err.bin'],
+    results: [
+      {
+        status: 'completed',
+        path: '/a.bin',
+        hashes: [{ type: 'MD5', hash: '111' }],
+        stats: { totalBytes: 100, elapsedMs: 2.5 },
+      },
+      {
+        status: 'completed',
+        path: '/b.bin',
+        hashes: [{ type: 'MD5', hash: '222' }],
+        stats: { totalBytes: 250, elapsedMs: 5.0 },
+      },
+      {
+        status: 'error',
+        path: '/err.bin',
+        error: 'Permission denied',
+      },
+    ],
+    stats: { totalBytes: 350, elapsedMs: 7.5, completedCount: 2, errorCount: 1 },
+    comparing: false,
+    compareHash: '',
+    loading: false,
+    cancelling: false,
+    retryingPath: null,
+    error: null,
+  };
+
+  const afterRemoveA = applyFilesPathRemoval(prevState, '/a.bin');
+  assert.deepEqual(afterRemoveA.paths, ['/b.bin', '/err.bin']);
+  assert.equal(afterRemoveA.results.length, 2);
+  assert.deepEqual(afterRemoveA.stats, {
+    totalBytes: 250,
+    elapsedMs: 5.0,
+    completedCount: 1,
+    errorCount: 1,
+  });
+
+  const afterRemoveAll = applyFilesPathRemoval(
+    applyFilesPathRemoval(afterRemoveA, '/b.bin'),
+    '/err.bin',
+  );
+  assert.equal(afterRemoveAll.results, null);
+  assert.equal(afterRemoveAll.stats, null);
+  assert.equal(computeFilesBatchStats([]), null);
+});
+
+test('hasAlgorithmDivergence detects when enabled algorithms differ from calculated output', () => {
+  const onlyMd5AndSha256 = Object.fromEntries(
+    Object.keys(loadInitialAlgorithms(createMemoryStorage())).map((k) => [
+      k,
+      k === 'md5' || k === 'sha256',
+    ]),
+  );
+
+  assert.equal(hasAlgorithmDivergence(['MD5', 'SHA-256'], onlyMd5AndSha256), false);
+  assert.equal(hasAlgorithmDivergence(['MD5'], onlyMd5AndSha256), true);
+  assert.equal(hasAlgorithmDivergence(['MD5', 'SHA-256', 'CRC32'], onlyMd5AndSha256), true);
+  assert.equal(hasAlgorithmDivergence([], onlyMd5AndSha256), false);
 });

@@ -59,6 +59,20 @@ export const selectMultipleFilesDialog = async () => {
   return typeof selected === 'string' && selected.length > 0 ? [selected] : [];
 };
 
+export const selectFolderDialog = async () => {
+  const selected = await open({
+    multiple: true,
+    directory: true,
+  });
+  if (Array.isArray(selected)) {
+    return selected.filter((path) => typeof path === 'string' && path.length > 0);
+  }
+  return typeof selected === 'string' && selected.length > 0 ? [selected] : [];
+};
+
+export const resolveInputPaths = (paths, recursive = true) =>
+  invoke('resolve_dropped_paths', { paths, recursive });
+
 export const exportHashes = async (format, hashes) => {
   if (!SUPPORTED_EXPORT_FORMATS.has(format)) {
     throw new Error(`Unsupported export format: ${format}`);

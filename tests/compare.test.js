@@ -3,6 +3,7 @@ import test from 'node:test';
 import { DEFAULT_ALGORITHM_OPTIONS } from '../src/constants/algorithms.js';
 import {
   analyzeCompareHash,
+  detectDuplicateFiles,
   evaluateComparison,
   evaluateMultiFileComparison,
 } from '../src/utils/compare.js';
@@ -130,6 +131,7 @@ test('evaluateMultiFileComparison highlights matched files, skips errors, and re
   const matched = evaluateMultiFileComparison(results, '05A1B2C3', DEFAULT_ALGORITHM_OPTIONS);
   assert.equal(matched.matched, true);
   assert.equal(matched.matchedCount, 2);
+  assert.equal(matched.totalCompleted, 2);
   assert.deepEqual(matched.matchedTypes, ['CRC32']);
   assert.equal(matched.matchesByPath.get('/tmp/one.bin')?.has('CRC32'), true);
   assert.equal(matched.matchesByPath.get('/tmp/two.bin')?.has('CRC32'), true);
@@ -144,4 +146,74 @@ test('evaluateMultiFileComparison highlights matched files, skips errors, and re
   );
 
   assert.equal(evaluateMultiFileComparison([], '05a1b2c3', DEFAULT_ALGORITHM_OPTIONS), null);
+});
+
+test('detectDuplicateFiles groups files with matching hash sets and ignores unique or errored files', () => {
+  const results = [
+    {
+      status: 'completed',
+      path: '/a.bin',
+      hashes: [
+        { type: 'MD5', hash: 'aaa' },
+        { type: 'SHA-256', hash: 'bbb' },
+      ],
+    },
+    {
+      status: 'completed',
+      path: '/unique.bin',
+      hashes: [
+        { type: 'MD5', hash: 'ccc' },
+        { type: 'SHA-256', hash: 'ddd' },
+      ],
+    },
+    {
+      status: 'completed',
+      path: '/a-copy.bin',
+      hashes: [
+        { type: 'SHA-256', hash: 'BBB' },
+        { type: 'MD5', hash: 'AAA' },
+      ],
+    },
+    {
+      status: 'error',
+      path: '/broken.bin',
+      error: 'Read error',
+    },
+  ];
+
+  const dupes = detectDuplicateFiles(results);
+  assert.equal(dupes.groupCount, 1);
+  assert.equal(dupes.duplicateFileCount, 2);
+  assert.deepEqual(dupes.groupsByPath.get('/a.bin'), { groupId: 1, count: 2 });
+  assert.deepEqual(dupes.groupsByPath.get('/a-copy.bin'), { groupId: 1, count: 2 });
+  assert.equal(dupes.groupsByPath.has('/unique.bin'), false);
+  assert.equal(dupes.groupsByPath.has('/broken.bin'), false);
+});
+
+test('evaluateMultiFileComparison and detectDuplicateFiles handle large batches accurately', () => {
+  const results = Array.from({ length: 2000 }, (_, i) => {
+    const isDup = i === 10 || i === 1500;
+    const hexSuffix = (isDup ? 10 : i).toString(16).padStart(8, '0');
+    return {
+      status: 'completed',
+      path: `/batch/file_${i}.bin`,
+      hashes: [
+        { type: 'CRC32', hash: hexSuffix },
+        { type: 'MD5', hash: hexSuffix.repeat(4) },
+      ],
+    };
+  });
+
+  const match = evaluateMultiFileComparison(results, '0000000a', DEFAULT_ALGORITHM_OPTIONS);
+  assert.equal(match.matched, true);
+  assert.equal(match.matchedCount, 2);
+  assert.equal(match.totalCompleted, 2000);
+  assert.equal(match.matchesByPath.get('/batch/file_10.bin')?.has('CRC32'), true);
+  assert.equal(match.matchesByPath.get('/batch/file_1500.bin')?.has('CRC32'), true);
+
+  const dupes = detectDuplicateFiles(results);
+  assert.equal(dupes.groupCount, 1);
+  assert.equal(dupes.duplicateFileCount, 2);
+  assert.deepEqual(dupes.groupsByPath.get('/batch/file_10.bin'), { groupId: 1, count: 2 });
+  assert.deepEqual(dupes.groupsByPath.get('/batch/file_1500.bin'), { groupId: 1, count: 2 });
 });

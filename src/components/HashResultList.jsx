@@ -16,10 +16,12 @@ import IconCheck from '@tabler/icons-react/icons/IconCheck';
 import IconClock from '@tabler/icons-react/icons/IconClock';
 import IconCopy from '@tabler/icons-react/icons/IconCopy';
 import IconFile from '@tabler/icons-react/icons/IconFile';
+import IconInfoCircle from '@tabler/icons-react/icons/IconInfoCircle';
 import IconLetterCaseLower from '@tabler/icons-react/icons/IconLetterCaseLower';
 import IconLetterCaseUpper from '@tabler/icons-react/icons/IconLetterCaseUpper';
 import IconX from '@tabler/icons-react/icons/IconX';
 import { useHashAlgorithms } from '../state/hashContext';
+import { hasAlgorithmDivergence } from '../state/hashState';
 import { useHashDisplay, useLocale, useSettingsActions } from '../state/settingsContext';
 import { copyTextToClipboard } from '../utils/clipboard';
 import { evaluateComparison } from '../utils/compare';
@@ -60,6 +62,14 @@ export const HashResultList = ({ hashes, compareHash, stats, onError }) => {
   const throughput = useMemo(
     () => (stats ? formatThroughput(stats.totalBytes, stats.elapsedMs) : null),
     [stats],
+  );
+  const algorithmsDiverged = useMemo(
+    () =>
+      hasAlgorithmDivergence(
+        hashes?.map((item) => item.type),
+        algorithms,
+      ),
+    [hashes, algorithms],
   );
 
   if (!hashes?.length) return null;
@@ -150,6 +160,12 @@ export const HashResultList = ({ hashes, compareHash, stats, onError }) => {
           </Button>
         </Group>
       </Group>
+
+      {algorithmsDiverged ? (
+        <Alert variant="light" color="blue" icon={<IconInfoCircle size={18} />} mb="sm">
+          {t.algorithmsChangedNotice}
+        </Alert>
+      ) : null}
 
       {comparison ? (
         comparison.matched ? (

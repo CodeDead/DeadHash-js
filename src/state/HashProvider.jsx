@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_ALGORITHM_OPTIONS } from '../constants/algorithms';
 import {
   calculateFileHash,
@@ -15,22 +15,24 @@ import {
   HashFileProgressContext,
   HashFilesContext,
   HashFilesProgressContext,
+  HashLoadingStatusContext,
   HashTextContext,
 } from './hashContext';
 import {
   INITIAL_FILES_STATE,
   INITIAL_FILE_STATE,
   INITIAL_TEXT_STATE,
+  applyFilesPathRemoval,
+  applyFilesPathsAddition,
   beginCalculation,
+  computeFilesBatchStats,
   createCalcTracker,
   finishCalculation,
   invalidateCalculation,
   loadInitialAlgorithms,
-  mergeFilePaths,
   parseFileOutcome,
   parseFilesOutcome,
   parseTextOutcome,
-  removeFilePath,
 } from './hashState';
 import { writeStoredValue } from './storage';
 
@@ -44,12 +46,82 @@ export const HashProvider = ({ children }) => {
   const fileTrackerRef = useRef(createCalcTracker());
   const filesTrackerRef = useRef(createCalcTracker());
   const textTrackerRef = useRef(createCalcTracker());
+  const fileProgressRafRef = useRef(null);
+  const pendingFileProgressRef = useRef(null);
+  const filesProgressRafRef = useRef(null);
+  const pendingFilesProgressRef = useRef(null);
+
+  const cancelPendingFileProgress = useCallback(() => {
+    if (fileProgressRafRef.current !== null) {
+      cancelAnimationFrame(fileProgressRafRef.current);
+      fileProgressRafRef.current = null;
+    }
+    pendingFileProgressRef.current = null;
+  }, []);
+
+  const scheduleFileProgress = useCallback((progress, calcId) => {
+    pendingFileProgressRef.current = { progress, calcId };
+    if (fileProgressRafRef.current !== null) return;
+    fileProgressRafRef.current = requestAnimationFrame(() => {
+      fileProgressRafRef.current = null;
+      const pending = pendingFileProgressRef.current;
+      pendingFileProgressRef.current = null;
+      if (!pending || fileTrackerRef.current.latestId !== pending.calcId) return;
+      setFileProgress(pending.progress);
+    });
+  }, []);
+
+  const cancelPendingFilesProgress = useCallback(() => {
+    if (filesProgressRafRef.current !== null) {
+      cancelAnimationFrame(filesProgressRafRef.current);
+      filesProgressRafRef.current = null;
+    }
+    pendingFilesProgressRef.current = null;
+  }, []);
+
+  const scheduleFilesProgress = useCallback((progress, calcId) => {
+    pendingFilesProgressRef.current = { progress, calcId };
+    if (filesProgressRafRef.current !== null) return;
+    filesProgressRafRef.current = requestAnimationFrame(() => {
+      filesProgressRafRef.current = null;
+      const pending = pendingFilesProgressRef.current;
+      pendingFilesProgressRef.current = null;
+      if (!pending || filesTrackerRef.current.latestId !== pending.calcId) return;
+      setFilesProgress(pending.progress);
+    });
+  }, []);
+
+  useEffect(
+    () => () => {
+      cancelPendingFileProgress();
+      cancelPendingFilesProgress();
+    },
+    [cancelPendingFileProgress, cancelPendingFilesProgress],
+  );
 
   const hasEnabledAlgorithms = useMemo(() => Object.values(algorithms).some(Boolean), [algorithms]);
 
   const setAlgorithmEnabled = useCallback((key, enabled) => {
     writeStoredValue(key, enabled);
     setAlgorithms((prev) => ({ ...prev, [key]: enabled }));
+  }, []);
+
+  const setAlgorithmsBulk = useCallback((updates) => {
+    if (!updates || typeof updates !== 'object') return;
+    const validEntries = Object.entries(updates).filter(([key]) =>
+      Object.hasOwn(DEFAULT_ALGORITHM_OPTIONS, key),
+    );
+    if (validEntries.length === 0) return;
+    validEntries.forEach(([key, value]) => {
+      writeStoredValue(key, Boolean(value));
+    });
+    setAlgorithms((prev) => {
+      const next = { ...prev };
+      for (const [key, value] of validEntries) {
+        next[key] = Boolean(value);
+      }
+      return next;
+    });
   }, []);
 
   const resetAlgorithms = useCallback(() => {
@@ -89,6 +161,7 @@ export const HashProvider = ({ children }) => {
   const setFilePath = useCallback(
     (path) => {
       invalidateActiveFileCalculation();
+      cancelPendingFileProgress();
       setFileProgress(null);
       setFileState((prev) => ({
         ...prev,
@@ -100,7 +173,7 @@ export const HashProvider = ({ children }) => {
         error: null,
       }));
     },
-    [invalidateActiveFileCalculation],
+    [invalidateActiveFileCalculation, cancelPendingFileProgress],
   );
 
   const setFileComparing = useCallback((comparing) => {
@@ -117,15 +190,17 @@ export const HashProvider = ({ children }) => {
 
   const clearFile = useCallback(() => {
     invalidateActiveFileCalculation();
+    cancelPendingFileProgress();
     setFileProgress(null);
     setFileState(INITIAL_FILE_STATE);
-  }, [invalidateActiveFileCalculation]);
+  }, [invalidateActiveFileCalculation, cancelPendingFileProgress]);
 
   const runFileCalculation = useCallback(async () => {
     if (!fileState.path || !hasEnabledAlgorithms) return;
     const calcId = beginCalculation(fileTrackerRef.current);
     if (calcId === null) return;
 
+    cancelPendingFileProgress();
     setFileProgress({ bytesProcessed: 0, totalBytes: 0, percentage: 0 });
     setFileState((prev) => ({
       ...prev,
@@ -142,12 +217,13 @@ export const HashProvider = ({ children }) => {
         algorithms,
         (progress) => {
           if (fileTrackerRef.current.latestId !== calcId) return;
-          setFileProgress(progress);
+          scheduleFileProgress(progress, calcId);
         },
         calcId,
       );
 
       if (!finishCalculation(fileTrackerRef.current, calcId)) return;
+      cancelPendingFileProgress();
       setFileProgress(null);
 
       const parsed = parseFileOutcome(outcome);
@@ -170,6 +246,7 @@ export const HashProvider = ({ children }) => {
       }));
     } catch (error) {
       if (!finishCalculation(fileTrackerRef.current, calcId)) return;
+      cancelPendingFileProgress();
       setFileProgress(null);
       setFileState((prev) => ({
         ...prev,
@@ -179,7 +256,13 @@ export const HashProvider = ({ children }) => {
         cancelling: false,
       }));
     }
-  }, [fileState.path, algorithms, hasEnabledAlgorithms]);
+  }, [
+    fileState.path,
+    algorithms,
+    hasEnabledAlgorithms,
+    cancelPendingFileProgress,
+    scheduleFileProgress,
+  ]);
 
   const cancelFileCalculation = useCallback(() => {
     if (!fileTrackerRef.current.loading) return;
@@ -190,46 +273,65 @@ export const HashProvider = ({ children }) => {
     });
   }, []);
 
-  const addFilesPaths = useCallback(
-    (incomingPaths) => {
-      if (!Array.isArray(incomingPaths) || incomingPaths.length === 0) return;
-      invalidateActiveFilesCalculation();
-      setFilesProgress(null);
+  const addFilesPaths = useCallback((incomingPaths) => {
+    if (!Array.isArray(incomingPaths) || incomingPaths.length === 0) return;
+    if (filesTrackerRef.current.loading) return;
+    setFilesState((prev) => {
+      const { changed, state } = applyFilesPathsAddition(prev, incomingPaths);
+      return changed ? state : prev;
+    });
+  }, []);
+
+  const removeFilesPath = useCallback((targetPath) => {
+    if (filesTrackerRef.current.loading) return;
+    setFilesState((prev) => applyFilesPathRemoval(prev, targetPath));
+  }, []);
+
+  const retryFilesPath = useCallback(
+    async (targetPath) => {
+      if (!targetPath || !hasEnabledAlgorithms || filesTrackerRef.current.loading) return;
+      const calcId = beginCalculation(filesTrackerRef.current);
+      if (calcId === null) return;
+
       setFilesState((prev) => ({
         ...prev,
-        paths: mergeFilePaths(prev.paths, incomingPaths),
-        results: null,
-        stats: null,
-        loading: false,
-        cancelling: false,
+        retryingPath: targetPath,
         error: null,
       }));
-    },
-    [invalidateActiveFilesCalculation],
-  );
 
-  const removeFilesPath = useCallback(
-    (targetPath) => {
-      invalidateActiveFilesCalculation();
-      setFilesProgress(null);
-      setFilesState((prev) => {
-        const nextPaths = removeFilePath(prev.paths, targetPath);
-        const filteredResults = prev.results
-          ? prev.results.filter((item) => item.path !== targetPath)
-          : null;
-        const nextResults = filteredResults && filteredResults.length > 0 ? filteredResults : null;
-        return {
+      try {
+        const outcome = await calculateFilesHash([targetPath], algorithms, undefined, calcId);
+        if (!finishCalculation(filesTrackerRef.current, calcId)) return;
+
+        const parsed = parseFilesOutcome(outcome);
+        if (parsed.cancelled || !parsed.results?.length) {
+          setFilesState((prev) => ({ ...prev, retryingPath: null }));
+          return;
+        }
+
+        const updatedItem = parsed.results[0];
+        setFilesState((prev) => {
+          if (!prev.results) return { ...prev, retryingPath: null };
+          const nextResults = prev.results.map((item) =>
+            item.path === targetPath ? updatedItem : item,
+          );
+          return {
+            ...prev,
+            results: nextResults,
+            stats: computeFilesBatchStats(nextResults),
+            retryingPath: null,
+          };
+        });
+      } catch (error) {
+        if (!finishCalculation(filesTrackerRef.current, calcId)) return;
+        setFilesState((prev) => ({
           ...prev,
-          paths: nextPaths,
-          results: nextResults,
-          stats: null,
-          loading: false,
-          cancelling: false,
-          error: null,
-        };
-      });
+          retryingPath: null,
+          error: String(error),
+        }));
+      }
     },
-    [invalidateActiveFilesCalculation],
+    [algorithms, hasEnabledAlgorithms],
   );
 
   const setFilesComparing = useCallback((comparing) => {
@@ -246,15 +348,17 @@ export const HashProvider = ({ children }) => {
 
   const clearFiles = useCallback(() => {
     invalidateActiveFilesCalculation();
+    cancelPendingFilesProgress();
     setFilesProgress(null);
     setFilesState(INITIAL_FILES_STATE);
-  }, [invalidateActiveFilesCalculation]);
+  }, [invalidateActiveFilesCalculation, cancelPendingFilesProgress]);
 
   const runFilesCalculation = useCallback(async () => {
     if (filesState.paths.length === 0 || !hasEnabledAlgorithms) return;
     const calcId = beginCalculation(filesTrackerRef.current);
     if (calcId === null) return;
 
+    cancelPendingFilesProgress();
     setFilesProgress({
       currentIndex: 0,
       totalFiles: filesState.paths.length,
@@ -273,6 +377,7 @@ export const HashProvider = ({ children }) => {
       error: null,
       loading: true,
       cancelling: false,
+      retryingPath: null,
     }));
 
     try {
@@ -281,12 +386,13 @@ export const HashProvider = ({ children }) => {
         algorithms,
         (progress) => {
           if (filesTrackerRef.current.latestId !== calcId) return;
-          setFilesProgress(progress);
+          scheduleFilesProgress(progress, calcId);
         },
         calcId,
       );
 
       if (!finishCalculation(filesTrackerRef.current, calcId)) return;
+      cancelPendingFilesProgress();
       setFilesProgress(null);
 
       const parsed = parseFilesOutcome(outcome);
@@ -309,6 +415,7 @@ export const HashProvider = ({ children }) => {
       }));
     } catch (error) {
       if (!finishCalculation(filesTrackerRef.current, calcId)) return;
+      cancelPendingFilesProgress();
       setFilesProgress(null);
       setFilesState((prev) => ({
         ...prev,
@@ -318,7 +425,13 @@ export const HashProvider = ({ children }) => {
         cancelling: false,
       }));
     }
-  }, [filesState.paths, algorithms, hasEnabledAlgorithms]);
+  }, [
+    filesState.paths,
+    algorithms,
+    hasEnabledAlgorithms,
+    cancelPendingFilesProgress,
+    scheduleFilesProgress,
+  ]);
 
   const cancelFilesCalculation = useCallback(() => {
     if (!filesTrackerRef.current.loading) return;
@@ -336,8 +449,10 @@ export const HashProvider = ({ children }) => {
         ...prev,
         input,
         hashes: null,
+        stats: null,
         error: null,
         loading: false,
+        cancelling: false,
       }));
     },
     [invalidateActiveTextCalculation],
@@ -365,31 +480,56 @@ export const HashProvider = ({ children }) => {
     const calcId = beginCalculation(textTrackerRef.current);
     if (calcId === null) return;
 
-    setTextState((prev) => ({ ...prev, hashes: null, error: null, loading: true }));
+    setTextState((prev) => ({
+      ...prev,
+      hashes: null,
+      stats: null,
+      error: null,
+      loading: true,
+      cancelling: false,
+    }));
     try {
       const outcome = await calculateTextHash(textState.input, algorithms, calcId);
       if (!finishCalculation(textTrackerRef.current, calcId)) return;
 
       const parsed = parseTextOutcome(outcome);
       if (parsed.cancelled) {
-        setTextState((prev) => ({ ...prev, loading: false }));
+        setTextState((prev) => ({ ...prev, stats: null, loading: false, cancelling: false }));
         return;
       }
 
       setTextState((prev) => ({
         ...prev,
         hashes: parsed.hashes,
+        stats: parsed.stats,
         loading: false,
+        cancelling: false,
       }));
     } catch (error) {
       if (!finishCalculation(textTrackerRef.current, calcId)) return;
-      setTextState((prev) => ({ ...prev, error: String(error), loading: false }));
+      setTextState((prev) => ({
+        ...prev,
+        stats: null,
+        error: String(error),
+        loading: false,
+        cancelling: false,
+      }));
     }
   }, [textState.input, algorithms, hasEnabledAlgorithms]);
+
+  const cancelTextCalculation = useCallback(() => {
+    if (!textTrackerRef.current.loading) return;
+    const activeCalcId = textTrackerRef.current.activeId;
+    setTextState((prev) => (prev.loading ? { ...prev, cancelling: true } : prev));
+    cancelTextHash(activeCalcId).catch(() => {
+      // Ignore if calculation already completed
+    });
+  }, []);
 
   const actionsValue = useMemo(
     () => ({
       setAlgorithmEnabled,
+      setAlgorithmsBulk,
       resetAlgorithms,
       setFilePath,
       setFileComparing,
@@ -399,6 +539,7 @@ export const HashProvider = ({ children }) => {
       cancelFileCalculation,
       addFilesPaths,
       removeFilesPath,
+      retryFilesPath,
       setFilesComparing,
       setFilesCompareHash,
       setFilesError,
@@ -409,9 +550,11 @@ export const HashProvider = ({ children }) => {
       setTextCompareHash,
       setTextError,
       clearText,
+      cancelTextCalculation,
     }),
     [
       setAlgorithmEnabled,
+      setAlgorithmsBulk,
       resetAlgorithms,
       setFilePath,
       setFileComparing,
@@ -421,6 +564,7 @@ export const HashProvider = ({ children }) => {
       cancelFileCalculation,
       addFilesPaths,
       removeFilesPath,
+      retryFilesPath,
       setFilesComparing,
       setFilesCompareHash,
       setFilesError,
@@ -431,6 +575,7 @@ export const HashProvider = ({ children }) => {
       setTextCompareHash,
       setTextError,
       clearText,
+      cancelTextCalculation,
     ],
   );
 
@@ -466,18 +611,29 @@ export const HashProvider = ({ children }) => {
     [textState, runTextCalculation],
   );
 
+  const loadingStatusValue = useMemo(
+    () => ({
+      fileLoading: fileState.loading,
+      filesLoading: filesState.loading || Boolean(filesState.retryingPath),
+      textLoading: textState.loading,
+    }),
+    [fileState.loading, filesState.loading, filesState.retryingPath, textState.loading],
+  );
+
   return (
     <HashActionsContext.Provider value={actionsValue}>
       <HashAlgorithmsContext.Provider value={algorithmsValue}>
-        <HashFileContext.Provider value={fileValue}>
-          <HashFileProgressContext.Provider value={fileProgress}>
-            <HashFilesContext.Provider value={filesValue}>
-              <HashFilesProgressContext.Provider value={filesProgress}>
-                <HashTextContext.Provider value={textValue}>{children}</HashTextContext.Provider>
-              </HashFilesProgressContext.Provider>
-            </HashFilesContext.Provider>
-          </HashFileProgressContext.Provider>
-        </HashFileContext.Provider>
+        <HashLoadingStatusContext.Provider value={loadingStatusValue}>
+          <HashFileContext.Provider value={fileValue}>
+            <HashFileProgressContext.Provider value={fileProgress}>
+              <HashFilesContext.Provider value={filesValue}>
+                <HashFilesProgressContext.Provider value={filesProgress}>
+                  <HashTextContext.Provider value={textValue}>{children}</HashTextContext.Provider>
+                </HashFilesProgressContext.Provider>
+              </HashFilesContext.Provider>
+            </HashFileProgressContext.Provider>
+          </HashFileContext.Provider>
+        </HashLoadingStatusContext.Provider>
       </HashAlgorithmsContext.Provider>
     </HashActionsContext.Provider>
   );

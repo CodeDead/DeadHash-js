@@ -28,15 +28,18 @@ export const INITIAL_FILES_STATE = {
   compareHash: '',
   loading: false,
   cancelling: false,
+  retryingPath: null,
   error: null,
 };
 
 export const INITIAL_TEXT_STATE = {
   input: '',
   hashes: null,
+  stats: null,
   comparing: false,
   compareHash: '',
   loading: false,
+  cancelling: false,
   error: null,
 };
 
@@ -87,11 +90,15 @@ export const parseFileOutcome = (outcome) => {
 
 export const parseTextOutcome = (outcome) => {
   if (outcome?.status === 'cancelled') {
-    return { cancelled: true, hashes: null };
+    return { cancelled: true, hashes: null, stats: null };
   }
   const list = Array.isArray(outcome) ? outcome : outcome?.hashes;
   const hashes = list?.length > 0 ? list : null;
-  return { cancelled: false, hashes };
+  const stats =
+    hashes && typeof outcome?.totalBytes === 'number' && typeof outcome?.elapsedMs === 'number'
+      ? { totalBytes: outcome.totalBytes, elapsedMs: outcome.elapsedMs }
+      : null;
+  return { cancelled: false, hashes, stats };
 };
 
 export const mergeFilePaths = (existingPaths, incomingPaths) => {
@@ -113,6 +120,102 @@ export const mergeFilePaths = (existingPaths, incomingPaths) => {
 export const removeFilePath = (existingPaths, pathToRemove) => {
   if (!Array.isArray(existingPaths)) return [];
   return existingPaths.filter((path) => path !== pathToRemove);
+};
+
+export const computeFilesBatchStats = (results, fallbackElapsedMs = null) => {
+  if (!Array.isArray(results) || results.length === 0) return null;
+
+  let totalBytes = 0;
+  let summedElapsedMs = 0;
+  let hasElapsedMs = false;
+  let completedCount = 0;
+  let errorCount = 0;
+
+  for (const item of results) {
+    if (item?.status === 'completed') {
+      completedCount += 1;
+      if (typeof item.stats?.totalBytes === 'number') {
+        totalBytes += item.stats.totalBytes;
+      }
+      if (typeof item.stats?.elapsedMs === 'number') {
+        summedElapsedMs += item.stats.elapsedMs;
+        hasElapsedMs = true;
+      }
+    } else {
+      errorCount += 1;
+    }
+  }
+
+  const elapsedMs =
+    typeof fallbackElapsedMs === 'number'
+      ? fallbackElapsedMs
+      : hasElapsedMs
+        ? summedElapsedMs
+        : null;
+
+  if (elapsedMs === null) return null;
+
+  return {
+    totalBytes,
+    elapsedMs,
+    completedCount,
+    errorCount,
+  };
+};
+
+export const applyFilesPathsAddition = (prevState, incomingPaths) => {
+  const merged = mergeFilePaths(prevState.paths, incomingPaths);
+  if (merged.length === prevState.paths.length) {
+    return { changed: false, state: prevState };
+  }
+  return {
+    changed: true,
+    state: {
+      ...prevState,
+      paths: merged,
+      results: null,
+      stats: null,
+      loading: false,
+      cancelling: false,
+      retryingPath: null,
+      error: null,
+    },
+  };
+};
+
+export const applyFilesPathRemoval = (prevState, targetPath) => {
+  const nextPaths = removeFilePath(prevState.paths, targetPath);
+  const filteredResults = prevState.results
+    ? prevState.results.filter((item) => item.path !== targetPath)
+    : null;
+  const nextResults = filteredResults && filteredResults.length > 0 ? filteredResults : null;
+  const nextStats = nextResults ? computeFilesBatchStats(nextResults) : null;
+  return {
+    ...prevState,
+    paths: nextPaths,
+    results: nextResults,
+    stats: nextStats,
+    loading: false,
+    cancelling: false,
+    retryingPath: prevState.retryingPath === targetPath ? null : prevState.retryingPath,
+    error: null,
+  };
+};
+
+export const hasAlgorithmDivergence = (calculatedTypes, enabledAlgorithms) => {
+  if (!enabledAlgorithms) return false;
+  const calcSet = calculatedTypes instanceof Set ? calculatedTypes : new Set(calculatedTypes ?? []);
+  if (calcSet.size === 0) return false;
+
+  const enabledLabels = new Set();
+  for (const { key, label } of ALL_ALGORITHMS) {
+    if (enabledAlgorithms[key]) enabledLabels.add(label);
+  }
+  if (enabledLabels.size !== calcSet.size) return true;
+  for (const label of enabledLabels) {
+    if (!calcSet.has(label)) return true;
+  }
+  return false;
 };
 
 export const parseFilesOutcome = (outcome) => {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  buildDisambiguatedParents,
   formatBytes,
   formatDuration,
   formatHash,
@@ -87,4 +88,20 @@ test('getFileNameFromPath and formatMultiFileHashesForClipboard handle POSIX and
     'a.txt (/tmp/a.txt)\nMD5: AB12\nSHA-256: CD34\n\nb.txt (/tmp/b.txt)\nMD5: EF56',
   );
   assert.equal(formatMultiFileHashesForClipboard([], false), '');
+});
+
+test('buildDisambiguatedParents disambiguates colliding basenames with minimal parent segments', () => {
+  const parents = buildDisambiguatedParents([
+    '/projects/app1/src/index.js',
+    '/projects/app2/src/index.js',
+    '/projects/unique.txt',
+    'C:\\Users\\Alice\\notes.md',
+    'C:\\Users\\Bob\\notes.md',
+  ]);
+
+  assert.equal(parents.get('/projects/app1/src/index.js'), 'app1/src');
+  assert.equal(parents.get('/projects/app2/src/index.js'), 'app2/src');
+  assert.equal(parents.has('/projects/unique.txt'), false);
+  assert.equal(parents.get('C:\\Users\\Alice\\notes.md'), 'Alice');
+  assert.equal(parents.get('C:\\Users\\Bob\\notes.md'), 'Bob');
 });

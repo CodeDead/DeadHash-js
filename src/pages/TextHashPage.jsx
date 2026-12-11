@@ -11,6 +11,7 @@ import {
   Textarea,
 } from '@mantine/core';
 import { AlertModal } from '../components/AlertModal';
+import { AlgorithmsPopover } from '../components/AlgorithmsPopover';
 import { CompareHashInput } from '../components/CompareHashInput';
 import { ContextMenuArea } from '../components/ContextMenuArea';
 import { ExportButton } from '../components/ExportButton';
@@ -24,8 +25,14 @@ const TextHashPage = () => {
   const { t } = useLocale();
   const { hasEnabledAlgorithms } = useHashAlgorithms();
   const { text, runTextCalculation } = useHashText();
-  const { setTextInput, setTextComparing, setTextCompareHash, setTextError, clearText } =
-    useHashActions();
+  const {
+    setTextInput,
+    setTextComparing,
+    setTextCompareHash,
+    setTextError,
+    clearText,
+    cancelTextCalculation,
+  } = useHashActions();
   const textareaRef = useRef(null);
   const loadingRef = useRef(text.loading);
   const mountedRef = useRef(true);
@@ -132,17 +139,31 @@ const TextHashPage = () => {
             </Group>
 
             {text.loading ? (
-              <Loader size="sm" />
+              <Group gap="xs">
+                <Loader size="sm" />
+                <Button
+                  variant="default"
+                  disabled={text.cancelling}
+                  loading={text.cancelling}
+                  onClick={cancelTextCalculation}
+                >
+                  {t.cancel}
+                </Button>
+              </Group>
             ) : (
-              <Button disabled={!hasEnabledAlgorithms} onClick={runTextCalculation}>
-                {t.calculate}
-              </Button>
+              <Group gap="xs">
+                <AlgorithmsPopover />
+                <Button disabled={!hasEnabledAlgorithms} onClick={runTextCalculation}>
+                  {t.calculate}
+                </Button>
+              </Group>
             )}
           </Group>
 
           <HashResultList
             hashes={text.hashes}
             compareHash={text.comparing ? text.compareHash : null}
+            stats={text.stats}
             onError={setTextError}
           />
         </Stack>
