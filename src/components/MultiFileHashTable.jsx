@@ -67,7 +67,7 @@ const DEFAULT_ALGO_COLUMN_WIDTH = 220;
 const ERROR_COLUMN_WIDTH = 360;
 const TABLE_MAX_HEIGHT = 520;
 const ROW_HEIGHT_COMPACT = 56;
-const ROW_HEIGHT_WITH_PARENT = 72;
+const ROW_HEIGHT_WITH_PARENT = 76;
 const NAME_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
 const STICKY_HEADER_CELL_STYLE = {
@@ -75,7 +75,8 @@ const STICKY_HEADER_CELL_STYLE = {
   left: 0,
   zIndex: 4,
   backgroundColor: 'var(--mantine-color-body)',
-  boxShadow: 'inset -1px 0 0 var(--mantine-color-default-border)',
+  boxShadow:
+    'inset -1px 0 0 var(--mantine-color-default-border), inset 0 -1px 0 var(--table-border-color)',
 };
 
 const HASH_TEXT_STYLE = {
@@ -94,6 +95,8 @@ const CELL_FLEX_STYLE = {
   gap: 4,
   minWidth: 0,
 };
+
+const FILE_SIZE_STYLE = { whiteSpace: 'nowrap', flexShrink: 0 };
 
 const SPACER_CELL_STYLE = { padding: 0, border: 0 };
 
@@ -222,12 +225,12 @@ const MultiFileTableRow = memo(
               ) : null}
               <Group gap={6} wrap="nowrap">
                 {formattedSize ? (
-                  <Text size="xs" c="dimmed">
+                  <Text size="xs" c="dimmed" style={FILE_SIZE_STYLE}>
                     {formattedSize}
                   </Text>
                 ) : null}
                 {dupInfo ? (
-                  <Badge size="xs" variant="light" color={dupColor} tt="none">
+                  <Badge size="xs" variant="light" color={dupColor} tt="none" miw={0}>
                     {labels.duplicateGroup.replace('{x}', String(dupInfo.groupId))}
                   </Badge>
                 ) : null}
@@ -353,26 +356,44 @@ export const MultiFileHashTable = memo(
     const cellCopyTimerRef = useRef(null);
     const openingVtRef = useRef(false);
     const contextMenuIdRef = useRef(0);
+    const contextMenuTargetRef = useRef(null);
     const mountedRef = useRef(true);
     const uppercaseRef = useRef(uppercaseHashes);
+    const resultsRef = useRef(results);
     const copiedAll = Boolean(results && copiedResultsRef === results);
+    const activeCopiedTarget =
+      copiedTarget && copiedTarget.resultsRef === results ? copiedTarget : null;
+    if (contextMenu && contextMenu.resultsRef !== results) {
+      setContextMenu(null);
+    }
+    const activeContextMenu =
+      contextMenu && contextMenu.resultsRef === results ? contextMenu : null;
 
     useEffect(() => {
       uppercaseRef.current = uppercaseHashes;
     }, [uppercaseHashes]);
 
     useEffect(() => {
+      resultsRef.current = results;
+      contextMenuTargetRef.current = null;
+    }, [results]);
+
+    useEffect(() => {
       mountedRef.current = true;
       return () => {
         mountedRef.current = false;
+        contextMenuTargetRef.current = null;
         if (copyAllTimerRef.current) clearTimeout(copyAllTimerRef.current);
         if (cellCopyTimerRef.current) clearTimeout(cellCopyTimerRef.current);
       };
     }, []);
 
     useEffect(() => {
-      if (!contextMenu || !results?.length) return undefined;
-      const close = () => setContextMenu(null);
+      if (!activeContextMenu || !results?.length) return undefined;
+      const close = () => {
+        contextMenuTargetRef.current = null;
+        setContextMenu(null);
+      };
       window.addEventListener('click', close);
       window.addEventListener('contextmenu', close, true);
       window.addEventListener('scroll', close, true);
@@ -383,7 +404,7 @@ export const MultiFileHashTable = memo(
         window.removeEventListener('scroll', close, true);
         window.removeEventListener('blur', close);
       };
-    }, [contextMenu, results]);
+    }, [activeContextMenu, results]);
 
     const indexedRows = useMemo(() => {
       if (!Array.isArray(results)) return [];
@@ -476,9 +497,11 @@ export const MultiFileHashTable = memo(
       return options;
     }, [comparison, duplicates.groupCount, errorCount, t]);
 
-    const effectiveStatusFilter = filterOptions.some((opt) => opt.value === statusFilter)
-      ? statusFilter
-      : 'all';
+    const isFilterAvailable = filterOptions.some((opt) => opt.value === statusFilter);
+    if (!isFilterAvailable && statusFilter !== 'all') {
+      setStatusFilter('all');
+    }
+    const effectiveStatusFilter = isFilterAvailable ? statusFilter : 'all';
 
     const sortOptions = useMemo(
       () => [
@@ -528,7 +551,8 @@ export const MultiFileHashTable = memo(
 
       return [...filtered].sort((a, b) => {
         if (sortBy === 'name-asc' || sortBy === 'name-desc') {
-          const cmp = NAME_COLLATOR.compare(a.fileName, b.fileName);
+          const cmp =
+            NAME_COLLATOR.compare(a.fileName, b.fileName) || NAME_COLLATOR.compare(a.path, b.path);
           return sortBy === 'name-asc' ? cmp : -cmp;
         }
         if (a.sizeBytes < 0 && b.sizeBytes < 0) return 0;
@@ -543,6 +567,7 @@ export const MultiFileHashTable = memo(
     const {
       containerRef,
       handleScroll,
+      scrollToTop,
       startIndex,
       endIndex,
       topSpacerHeight,
@@ -554,9 +579,21 @@ export const MultiFileHashTable = memo(
       overscan: 6,
     });
 
+    const filterScrollKey =
+      effectiveStatusFilter === 'matches'
+        ? `matches:${deferredCompareHash ?? ''}`
+        : effectiveStatusFilter;
+    const prevFilterScrollKeyRef = useRef(filterScrollKey);
+    useEffect(() => {
+      if (prevFilterScrollKeyRef.current !== filterScrollKey) {
+        prevFilterScrollKeyRef.current = filterScrollKey;
+        scrollToTop();
+      }
+    }, [filterScrollKey, scrollToTop]);
+
     const markCopiedTarget = useCallback((nextTarget) => {
       if (!mountedRef.current) return;
-      setCopiedTarget(nextTarget);
+      setCopiedTarget({ ...nextTarget, resultsRef: resultsRef.current });
       if (cellCopyTimerRef.current) clearTimeout(cellCopyTimerRef.current);
       cellCopyTimerRef.current = setTimeout(() => {
         if (mountedRef.current) setCopiedTarget(null);
@@ -601,7 +638,8 @@ export const MultiFileHashTable = memo(
     );
 
     const handleTableContextMenu = useCallback((event) => {
-      const targetEl = event.target?.closest?.('[data-hash-value]');
+      const origin = event.target?.nodeType === 1 ? event.target : event.target?.parentElement;
+      const targetEl = origin?.closest?.('[data-hash-value]');
       if (!targetEl) return;
 
       event.preventDefault();
@@ -615,11 +653,12 @@ export const MultiFileHashTable = memo(
         y = Math.round(rect.top + Math.min(rect.height / 2, 24));
       }
 
+      contextMenuTargetRef.current = targetEl;
       setContextMenu({
         x,
         y,
         id: contextMenuIdRef.current,
-        targetEl,
+        resultsRef: resultsRef.current,
         hashValue: targetEl.getAttribute('data-hash-value') ?? '',
         path: targetEl.getAttribute('data-hash-path') ?? '',
         alg: targetEl.getAttribute('data-hash-alg') ?? '',
@@ -627,15 +666,17 @@ export const MultiFileHashTable = memo(
     }, []);
 
     const handleCopyFromContextMenu = useCallback(() => {
-      if (!contextMenu) return;
-      const { targetEl, hashValue, path, alg } = contextMenu;
+      if (!activeContextMenu) return;
+      const targetEl = contextMenuTargetRef.current;
+      const { hashValue, path, alg } = activeContextMenu;
+      contextMenuTargetRef.current = null;
       setContextMenu(null);
       copySelectionOrValue(targetEl, hashValue)
         .then(() => markCopiedTarget({ kind: 'cell', path, alg }))
         .catch((error) => {
           if (mountedRef.current) onError?.(String(error));
         });
-    }, [contextMenu, markCopiedTarget, onError]);
+    }, [activeContextMenu, markCopiedTarget, onError]);
 
     const totalTableWidth = useMemo(() => {
       const algWidth =
@@ -669,6 +710,7 @@ export const MultiFileHashTable = memo(
         if (prev === 'name-desc') return 'default';
         return 'name-asc';
       });
+      scrollToTop();
     };
 
     const mismatchDetails = [];
@@ -692,6 +734,7 @@ export const MultiFileHashTable = memo(
     }
 
     const totalColumns = 2 + Math.max(algorithmColumns.length, 1);
+    const hasLongAlgorithmColumn = algorithmColumns.some((alg) => !SHORT_ALGORITHMS.has(alg));
     const retryDisabled = completedResults.length === 0 && !hasEnabledAlgorithms;
     const visibleEntries = displayedEntries.slice(startIndex, endIndex);
 
@@ -821,13 +864,23 @@ export const MultiFileHashTable = memo(
             size="xs"
             w={{ base: '100%', sm: 240 }}
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.currentTarget.value)}
+            onChange={(e) => {
+              setSearchQuery(e.currentTarget.value);
+              scrollToTop();
+            }}
             placeholder={t.filterFiles}
             aria-label={t.filterFiles}
             leftSection={<IconSearch size={14} />}
             rightSection={
               searchQuery ? (
-                <CloseButton size="xs" aria-label={t.clear} onClick={() => setSearchQuery('')} />
+                <CloseButton
+                  size="xs"
+                  aria-label={t.clear}
+                  onClick={() => {
+                    setSearchQuery('');
+                    scrollToTop();
+                  }}
+                />
               ) : null
             }
           />
@@ -837,18 +890,25 @@ export const MultiFileHashTable = memo(
               <SegmentedControl
                 size="xs"
                 value={effectiveStatusFilter}
-                onChange={setStatusFilter}
+                onChange={(value) => {
+                  setStatusFilter(value);
+                  scrollToTop();
+                }}
                 data={filterOptions}
               />
             ) : null}
 
             <Select
               size="xs"
-              w={160}
+              w={{ base: '100%', sm: 200 }}
+              comboboxProps={{ width: 'max-content', position: 'bottom-end' }}
               aria-label={t.sortBy}
               value={sortBy}
               onChange={(value) => {
-                if (value) setSortBy(value);
+                if (value) {
+                  setSortBy(value);
+                  scrollToTop();
+                }
               }}
               data={sortOptions}
               allowDeselect={false}
@@ -866,17 +926,24 @@ export const MultiFileHashTable = memo(
               stickyHeader
               verticalSpacing={6}
               horizontalSpacing="sm"
-              style={{ tableLayout: 'fixed', width: totalTableWidth, minWidth: '100%' }}
+              style={{ tableLayout: 'fixed', width: '100%', minWidth: totalTableWidth }}
             >
               <colgroup>
                 <col style={{ width: FILE_COLUMN_WIDTH }} />
                 <col style={{ width: ACTIONS_COLUMN_WIDTH }} />
                 {algorithmColumns.length > 0 ? (
                   algorithmColumns.map((alg) => (
-                    <col key={alg} style={{ width: getAlgorithmColumnWidth(alg) }} />
+                    <col
+                      key={alg}
+                      style={
+                        hasLongAlgorithmColumn && SHORT_ALGORITHMS.has(alg)
+                          ? { width: SHORT_ALGO_COLUMN_WIDTH }
+                          : undefined
+                      }
+                    />
                   ))
                 ) : (
-                  <col style={{ width: ERROR_COLUMN_WIDTH }} />
+                  <col />
                 )}
               </colgroup>
               <Table.Thead>
@@ -924,16 +991,21 @@ export const MultiFileHashTable = memo(
                   <>
                     {topSpacerHeight > 0 ? (
                       <tr aria-hidden="true" style={{ height: topSpacerHeight }}>
-                        <td colSpan={totalColumns} style={SPACER_CELL_STYLE} />
+                        <td
+                          colSpan={totalColumns}
+                          style={{ ...SPACER_CELL_STYLE, height: topSpacerHeight }}
+                        />
                       </tr>
                     ) : null}
                     {visibleEntries.map((entry, offset) => {
                       const absoluteIndex = startIndex + offset;
                       const isRowCopied =
-                        copiedTarget?.kind === 'row' && copiedTarget.path === entry.path;
+                        activeCopiedTarget?.kind === 'row' &&
+                        activeCopiedTarget.path === entry.path;
                       const copiedCellAlg =
-                        copiedTarget?.kind === 'cell' && copiedTarget.path === entry.path
-                          ? copiedTarget.alg
+                        activeCopiedTarget?.kind === 'cell' &&
+                        activeCopiedTarget.path === entry.path
+                          ? activeCopiedTarget.alg
                           : null;
 
                       return (
@@ -963,7 +1035,10 @@ export const MultiFileHashTable = memo(
                     })}
                     {bottomSpacerHeight > 0 ? (
                       <tr aria-hidden="true" style={{ height: bottomSpacerHeight }}>
-                        <td colSpan={totalColumns} style={SPACER_CELL_STYLE} />
+                        <td
+                          colSpan={totalColumns}
+                          style={{ ...SPACER_CELL_STYLE, height: bottomSpacerHeight }}
+                        />
                       </tr>
                     ) : null}
                   </>
@@ -973,19 +1048,22 @@ export const MultiFileHashTable = memo(
           </div>
         </Card>
 
-        {contextMenu ? (
+        {activeContextMenu ? (
           <Portal>
             <Box
               pos="fixed"
-              top={contextMenu.y}
-              left={contextMenu.x}
+              top={activeContextMenu.y}
+              left={activeContextMenu.x}
               style={{ pointerEvents: 'none' }}
             >
               <Menu
-                key={contextMenu.id}
+                key={activeContextMenu.id}
                 opened
                 position="bottom-start"
-                onClose={() => setContextMenu(null)}
+                onClose={() => {
+                  contextMenuTargetRef.current = null;
+                  setContextMenu(null);
+                }}
                 shadow="md"
                 width={160}
               >

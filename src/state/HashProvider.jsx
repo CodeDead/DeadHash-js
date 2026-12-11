@@ -7,6 +7,8 @@ import {
   cancelFileHash,
   cancelFilesHash,
   cancelTextHash,
+  resetHashCalculations,
+  resolveInputPaths,
 } from '../services/tauri';
 import {
   HashActionsContext,
@@ -25,10 +27,15 @@ import {
   applyFilesPathRemoval,
   applyFilesPathsAddition,
   beginCalculation,
+  beginResolving,
   computeFilesBatchStats,
   createCalcTracker,
+  createResolvingTracker,
+  endResolving,
   finishCalculation,
+  hasCompletedHashRows,
   invalidateCalculation,
+  isResolvingActive,
   loadInitialAlgorithms,
   parseFileOutcome,
   parseFilesOutcome,
@@ -46,6 +53,7 @@ export const HashProvider = ({ children }) => {
   const [textState, setTextState] = useState(INITIAL_TEXT_STATE);
   const fileTrackerRef = useRef(createCalcTracker());
   const filesTrackerRef = useRef(createCalcTracker());
+  const filesResolvingTrackerRef = useRef(createResolvingTracker());
   const textTrackerRef = useRef(createCalcTracker());
   const fileProgressRafRef = useRef(null);
   const pendingFileProgressRef = useRef(null);
@@ -102,13 +110,15 @@ export const HashProvider = ({ children }) => {
     });
   }, []);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    resetHashCalculations().catch(() => {
+      // Ignore outside Tauri runtime
+    });
+    return () => {
       cancelPendingFileProgress();
       cancelPendingFilesProgress();
-    },
-    [cancelPendingFileProgress, cancelPendingFilesProgress],
-  );
+    };
+  }, [cancelPendingFileProgress, cancelPendingFilesProgress]);
 
   const hasEnabledAlgorithms = useMemo(() => Object.values(algorithms).some(Boolean), [algorithms]);
 
@@ -284,23 +294,72 @@ export const HashProvider = ({ children }) => {
     });
   }, []);
 
+  const beginFilesResolving = useCallback(() => {
+    if (beginResolving(filesResolvingTrackerRef.current)) {
+      setFilesState((prev) => (prev.resolving ? prev : { ...prev, resolving: true }));
+    }
+  }, []);
+
+  const endFilesResolving = useCallback(() => {
+    if (endResolving(filesResolvingTrackerRef.current)) {
+      setFilesState((prev) => (prev.resolving ? { ...prev, resolving: false } : prev));
+    }
+  }, []);
+
   const addFilesPaths = useCallback((incomingPaths) => {
-    if (!Array.isArray(incomingPaths) || incomingPaths.length === 0) return;
-    if (filesTrackerRef.current.loading) return;
+    if (!Array.isArray(incomingPaths) || incomingPaths.length === 0) return false;
+    if (filesTrackerRef.current.loading || isResolvingActive(filesResolvingTrackerRef.current)) {
+      return false;
+    }
     setFilesState((prev) => {
       const { changed, state } = applyFilesPathsAddition(prev, incomingPaths);
       return changed ? state : prev;
     });
+    return true;
   }, []);
 
+  const addFilesFromFolders = useCallback(
+    async (folders) => {
+      if (!Array.isArray(folders) || folders.length === 0) return;
+      if (filesTrackerRef.current.loading || isResolvingActive(filesResolvingTrackerRef.current)) {
+        return;
+      }
+      beginFilesResolving();
+      setFilesState((prev) => (prev.error ? { ...prev, error: null } : prev));
+      try {
+        const resolved = await resolveInputPaths(folders, true);
+        const expanded = Array.isArray(resolved?.files) ? resolved.files : [];
+        if (expanded.length > 0 && !filesTrackerRef.current.loading) {
+          setFilesState((prev) => {
+            const { changed, state } = applyFilesPathsAddition(prev, expanded);
+            return changed ? state : prev;
+          });
+        }
+      } catch (error) {
+        setFilesState((prev) => ({ ...prev, error: String(error) }));
+      } finally {
+        endFilesResolving();
+      }
+    },
+    [beginFilesResolving, endFilesResolving],
+  );
+
   const removeFilesPath = useCallback((targetPath) => {
-    if (filesTrackerRef.current.loading) return;
+    if (filesTrackerRef.current.loading || isResolvingActive(filesResolvingTrackerRef.current)) {
+      return;
+    }
     setFilesState((prev) => applyFilesPathRemoval(prev, targetPath));
   }, []);
 
   const retryFilesPath = useCallback(
     async (targetPath) => {
-      if (!targetPath || filesTrackerRef.current.loading) return;
+      if (
+        !targetPath ||
+        filesTrackerRef.current.loading ||
+        isResolvingActive(filesResolvingTrackerRef.current)
+      ) {
+        return;
+      }
       const retryAlgorithms = resolveRetryAlgorithms(
         filesStateRef.current.results,
         filesStateRef.current.calculatedAlgorithms,
@@ -356,8 +415,9 @@ export const HashProvider = ({ children }) => {
           const nextResults = prev.results.map((item) =>
             item.path === targetPath ? updatedItem : item,
           );
-          const nextCalculatedAlgorithms =
-            updatedItem.status === 'completed' ? { ...retryAlgorithms } : prev.calculatedAlgorithms;
+          const nextCalculatedAlgorithms = hasCompletedHashRows([updatedItem])
+            ? { ...retryAlgorithms }
+            : prev.calculatedAlgorithms;
           return {
             ...prev,
             results: nextResults,
@@ -395,6 +455,7 @@ export const HashProvider = ({ children }) => {
   }, []);
 
   const clearFiles = useCallback(() => {
+    if (isResolvingActive(filesResolvingTrackerRef.current)) return;
     invalidateActiveFilesCalculation();
     cancelPendingFilesProgress();
     setFilesProgress(null);
@@ -402,7 +463,13 @@ export const HashProvider = ({ children }) => {
   }, [invalidateActiveFilesCalculation, cancelPendingFilesProgress]);
 
   const runFilesCalculation = useCallback(async () => {
-    if (filesState.paths.length === 0 || !hasEnabledAlgorithms) return;
+    if (
+      filesState.paths.length === 0 ||
+      !hasEnabledAlgorithms ||
+      isResolvingActive(filesResolvingTrackerRef.current)
+    ) {
+      return;
+    }
     const calcId = beginCalculation(filesTrackerRef.current);
     if (calcId === null) return;
 
@@ -412,7 +479,7 @@ export const HashProvider = ({ children }) => {
     setFilesProgress({
       currentIndex: 0,
       totalFiles: filesState.paths.length,
-      currentFilePath: filesState.paths[0],
+      currentFilePath: '',
       fileBytesProcessed: 0,
       fileTotalBytes: 0,
       filePercentage: 0,
@@ -462,7 +529,7 @@ export const HashProvider = ({ children }) => {
         ...prev,
         results: parsed.results,
         stats: parsed.stats,
-        calculatedAlgorithms: parsed.results ? snapshotAlgorithms : null,
+        calculatedAlgorithms: hasCompletedHashRows(parsed.results) ? snapshotAlgorithms : null,
         loading: false,
         cancelling: false,
       }));
@@ -594,6 +661,9 @@ export const HashProvider = ({ children }) => {
       clearFile,
       cancelFileCalculation,
       addFilesPaths,
+      addFilesFromFolders,
+      beginFilesResolving,
+      endFilesResolving,
       removeFilesPath,
       retryFilesPath,
       setFilesComparing,
@@ -619,6 +689,9 @@ export const HashProvider = ({ children }) => {
       clearFile,
       cancelFileCalculation,
       addFilesPaths,
+      addFilesFromFolders,
+      beginFilesResolving,
+      endFilesResolving,
       removeFilesPath,
       retryFilesPath,
       setFilesComparing,
@@ -670,10 +743,16 @@ export const HashProvider = ({ children }) => {
   const loadingStatusValue = useMemo(
     () => ({
       fileLoading: fileState.loading,
-      filesLoading: filesState.loading || Boolean(filesState.retryingPath),
+      filesLoading: filesState.loading || Boolean(filesState.retryingPath) || filesState.resolving,
       textLoading: textState.loading,
     }),
-    [fileState.loading, filesState.loading, filesState.retryingPath, textState.loading],
+    [
+      fileState.loading,
+      filesState.loading,
+      filesState.retryingPath,
+      filesState.resolving,
+      textState.loading,
+    ],
   );
 
   return (

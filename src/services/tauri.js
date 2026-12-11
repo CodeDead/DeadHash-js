@@ -40,6 +40,8 @@ export const calculateTextHash = (text, options, calcId) =>
 
 export const cancelTextHash = (calcId = null) => invoke('cancel_text_hash', { calcId });
 
+export const resetHashCalculations = () => invoke('reset_hash_calculations');
+
 export const selectFileDialog = async () => {
   const selected = await open({
     multiple: false,
@@ -70,8 +72,8 @@ export const selectFolderDialog = async () => {
   return typeof selected === 'string' && selected.length > 0 ? [selected] : [];
 };
 
-export const resolveInputPaths = (paths, recursive = true) =>
-  invoke('resolve_dropped_paths', { paths, recursive });
+export const resolveInputPaths = (paths, recursive = true, expandDirectories = true) =>
+  invoke('resolve_dropped_paths', { paths, recursive, expandDirectories });
 
 export const exportHashes = async (format, hashes) => {
   if (!SUPPORTED_EXPORT_FORMATS.has(format)) {

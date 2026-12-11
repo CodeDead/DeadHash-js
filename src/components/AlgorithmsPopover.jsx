@@ -1,4 +1,4 @@
-import { Fragment, useMemo } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import {
   Badge,
   Button,
@@ -29,6 +29,12 @@ export const AlgorithmsPopover = ({ disabled = false }) => {
   const { t } = useLocale();
   const { algorithms } = useHashAlgorithms();
   const { setAlgorithmEnabled, setAlgorithmsBulk } = useHashActions();
+  const [opened, setOpened] = useState(false);
+
+  if (disabled && opened) {
+    setOpened(false);
+  }
+  const effectiveOpened = !disabled && opened;
 
   const enabledCount = useMemo(
     () => ALL_ALGORITHMS.reduce((count, { key }) => count + (algorithms[key] ? 1 : 0), 0),
@@ -57,11 +63,22 @@ export const AlgorithmsPopover = ({ disabled = false }) => {
   );
 
   return (
-    <Popover width={340} position="bottom-end" shadow="md" withArrow>
+    <Popover
+      opened={effectiveOpened}
+      onChange={(nextOpened) => {
+        if (!disabled) setOpened(nextOpened);
+      }}
+      disabled={disabled}
+      width={340}
+      position="bottom-end"
+      shadow="md"
+      withArrow
+    >
       <Popover.Target>
         <Button
           variant="default"
           disabled={disabled}
+          onClick={() => setOpened((prev) => !prev)}
           leftSection={<IconAdjustmentsHorizontal size={16} />}
           rightSection={
             <Badge size="xs" variant="light" color={enabledCount === 0 ? 'orange' : 'gray'}>

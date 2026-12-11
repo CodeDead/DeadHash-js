@@ -5,10 +5,14 @@ import IconFileUpload from '@tabler/icons-react/icons/IconFileUpload';
 import { resolveInputPaths, subscribeDragDrop } from '../services/tauri';
 import { useLocale } from '../state/settingsContext';
 
+const SINGLE_DROP_RESOLVE_INDICATOR_DELAY_MS = 120;
+
 export const DropZone = ({
   children,
   onDropSingle,
   onDropMultiple,
+  onMultipleResolvingStart,
+  onMultipleResolvingEnd,
   onError,
   enabled,
   singleBusy = false,
@@ -20,8 +24,11 @@ export const DropZone = ({
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [dragging, setDragging] = useState(false);
+  const [dragIntent, setDragIntent] = useState(null);
   const onDropSingleRef = useRef(onDropSingle);
   const onDropMultipleRef = useRef(onDropMultiple);
+  const onMultipleResolvingStartRef = useRef(onMultipleResolvingStart);
+  const onMultipleResolvingEndRef = useRef(onMultipleResolvingEnd);
   const onErrorRef = useRef(onError);
   const singleBusyRef = useRef(singleBusy);
   const multipleBusyRef = useRef(multipleBusy);
@@ -33,6 +40,8 @@ export const DropZone = ({
   useEffect(() => {
     onDropSingleRef.current = onDropSingle;
     onDropMultipleRef.current = onDropMultiple;
+    onMultipleResolvingStartRef.current = onMultipleResolvingStart;
+    onMultipleResolvingEndRef.current = onMultipleResolvingEnd;
     onErrorRef.current = onError;
     singleBusyRef.current = singleBusy;
     multipleBusyRef.current = multipleBusy;
@@ -43,6 +52,8 @@ export const DropZone = ({
   }, [
     onDropSingle,
     onDropMultiple,
+    onMultipleResolvingStart,
+    onMultipleResolvingEnd,
     onError,
     singleBusy,
     multipleBusy,
@@ -58,23 +69,84 @@ export const DropZone = ({
     let unlisten;
     let active = true;
     let resolving = false;
+    let currentDragIntent = null;
+    let releaseActiveResolving = null;
 
-    const isCurrentRouteBusy = () => {
+    const resolveDragIntent = (paths) => {
       if (pathnameRef.current === multipleRouteRef.current) {
+        return 'multiple';
+      }
+      if (Array.isArray(paths) && paths.length > 1 && Boolean(onDropMultipleRef.current)) {
+        return 'multiple';
+      }
+      return 'single';
+    };
+
+    const isBusyForIntent = (intent) => {
+      if (resolving) return true;
+      if (intent === 'multiple') {
         return multipleBusyRef.current;
       }
-      return singleBusyRef.current && multipleBusyRef.current;
+      return singleBusyRef.current;
     };
 
     const handleDropPaths = async (rawPaths) => {
       if (!rawPaths?.length || resolving) return;
-      if (isCurrentRouteBusy()) return;
+      const initialIntent = resolveDragIntent(rawPaths);
+      if (isBusyForIntent(initialIntent)) return;
 
       resolving = true;
+      const trackMultipleResolving = Boolean(onDropMultipleRef.current) && !multipleBusyRef.current;
+      let startedMultipleResolving = false;
+      let releasedMultipleResolving = false;
+      let resolveIndicatorTimer = null;
+
+      const beginMultipleResolving = () => {
+        if (
+          !trackMultipleResolving ||
+          startedMultipleResolving ||
+          releasedMultipleResolving ||
+          !active ||
+          multipleBusyRef.current
+        ) {
+          return;
+        }
+        startedMultipleResolving = true;
+        onMultipleResolvingStartRef.current?.();
+      };
+
+      const releaseMultipleResolving = () => {
+        if (resolveIndicatorTimer !== null) {
+          clearTimeout(resolveIndicatorTimer);
+          resolveIndicatorTimer = null;
+        }
+        if (releaseActiveResolving === releaseMultipleResolving) {
+          releaseActiveResolving = null;
+        }
+        if (startedMultipleResolving && !releasedMultipleResolving) {
+          releasedMultipleResolving = true;
+          onMultipleResolvingEndRef.current?.();
+        }
+      };
+
+      releaseActiveResolving = releaseMultipleResolving;
+
+      if (trackMultipleResolving) {
+        if (initialIntent === 'multiple') {
+          beginMultipleResolving();
+        } else {
+          resolveIndicatorTimer = setTimeout(() => {
+            resolveIndicatorTimer = null;
+            beginMultipleResolving();
+          }, SINGLE_DROP_RESOLVE_INDICATOR_DELAY_MS);
+        }
+      }
+
       try {
+        const expandDirectories = !(initialIntent === 'single' && multipleBusyRef.current);
         let resolved;
         try {
-          resolved = await resolveInputPaths(rawPaths, true);
+          resolved = await resolveInputPaths(rawPaths, true, expandDirectories);
         } catch {
           resolved = { files: rawPaths, hadDirectory: false };
         }
@@ -82,6 +154,7 @@ export const DropZone = ({
 
         const files = Array.isArray(resolved?.files) ? resolved.files : [];
         const hadDirectory = Boolean(resolved?.hadDirectory);
+        if (!expandDirectories && hadDirectory) return;
         if (files.length === 0) return;
 
         const isMultipleRoute = pathnameRef.current === multipleRouteRef.current;
@@ -90,9 +163,11 @@ export const DropZone = ({
           Boolean(onDropMultipleRef.current);
 
         if (useMultiple) {
-          if (multipleBusyRef.current) return;
-          onDropMultipleRef.current(files);
-          if (multipleRouteRef.current && !isMultipleRoute) {
+          const ownedResolving = startedMultipleResolving;
+          releaseMultipleResolving();
+          if (!ownedResolving && multipleBusyRef.current) return;
+          const accepted = onDropMultipleRef.current(files);
+          if (accepted !== false && multipleRouteRef.current && !isMultipleRoute) {
             navigateRef.current(multipleRouteRef.current);
           }
         } else {
@@ -110,6 +185,7 @@ export const DropZone = ({
         if (active) onErrorRef.current?.(String(error));
       } finally {
         resolving = false;
+        releaseMultipleResolving();
       }
     };
 
@@ -117,15 +193,30 @@ export const DropZone = ({
       if (!active) return;
 
       const { type, paths } = event.payload;
-      if (type === 'enter' || type === 'over') {
-        setDragging(!isCurrentRouteBusy());
+      if (type === 'enter') {
+        currentDragIntent = resolveDragIntent(paths);
+        const canDrop = !isBusyForIntent(currentDragIntent);
+        setDragIntent(canDrop ? currentDragIntent : null);
+        setDragging(canDrop);
+      } else if (type === 'over') {
+        const intent =
+          pathnameRef.current === multipleRouteRef.current
+            ? 'multiple'
+            : (currentDragIntent ?? 'single');
+        const canDrop = !isBusyForIntent(intent);
+        setDragIntent(canDrop ? intent : null);
+        setDragging(canDrop);
       } else if (type === 'drop') {
+        currentDragIntent = null;
         setDragging(false);
+        setDragIntent(null);
         if (paths?.length > 0) {
           handleDropPaths(paths);
         }
       } else {
+        currentDragIntent = null;
         setDragging(false);
+        setDragIntent(null);
       }
     })
       .then((fn) => {
@@ -141,7 +232,10 @@ export const DropZone = ({
 
     return () => {
       active = false;
+      currentDragIntent = null;
+      releaseActiveResolving?.();
       setDragging(false);
+      setDragIntent(null);
       unlisten?.();
     };
   }, [enabled]);
@@ -156,7 +250,9 @@ export const DropZone = ({
               <Stack align="center" gap="xs">
                 <IconFileUpload size={40} />
                 <Text fw={600} size="lg">
-                  {pathname === multipleRoute ? t.dropFilesPrompt : t.dropFilePrompt}
+                  {dragIntent === 'multiple' || pathname === multipleRoute
+                    ? t.dropFilesPrompt
+                    : t.dropFilePrompt}
                 </Text>
               </Stack>
             </Paper>
