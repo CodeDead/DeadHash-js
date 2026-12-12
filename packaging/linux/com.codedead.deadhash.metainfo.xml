@@ -52,23 +52,23 @@
 
   <screenshots>
     <screenshot type="default">
-      <image>https://raw.githubusercontent.com/CodeDead/DeadHash-js/v3.0.0/docs/screenshots/file.png</image>
+      <image>https://raw.githubusercontent.com/CodeDead/DeadHash-js/v3.1.0/docs/screenshots/file.png</image>
       <caption>File hash calculation in dark theme</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/CodeDead/DeadHash-js/v3.0.0/docs/screenshots/light.png</image>
+      <image>https://raw.githubusercontent.com/CodeDead/DeadHash-js/v3.1.0/docs/screenshots/light.png</image>
       <caption>File hash calculation in light theme</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/CodeDead/DeadHash-js/v3.0.0/docs/screenshots/text.png</image>
+      <image>https://raw.githubusercontent.com/CodeDead/DeadHash-js/v3.1.0/docs/screenshots/text.png</image>
       <caption>Text hash calculation</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/CodeDead/DeadHash-js/v3.0.0/docs/screenshots/settings.png</image>
+      <image>https://raw.githubusercontent.com/CodeDead/DeadHash-js/v3.1.0/docs/screenshots/settings.png</image>
       <caption>Configurable cryptographic, CRC, and non-cryptographic algorithms</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/CodeDead/DeadHash-js/v3.0.0/docs/screenshots/main.png</image>
+      <image>https://raw.githubusercontent.com/CodeDead/DeadHash-js/v3.1.0/docs/screenshots/main.png</image>
       <caption>Main file hash window</caption>
     </screenshot>
   </screenshots>
