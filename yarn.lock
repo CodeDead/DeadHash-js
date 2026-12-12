@@ -901,13 +901,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"camelcase-css@npm:^2.0.1":
-  version: 2.0.1
-  resolution: "camelcase-css@npm:2.0.1"
-  checksum: 10/1cec2b3b3dcb5026688a470b00299a8db7d904c4802845c353dbd12d9d248d3346949a814d83bfd988d4d2e5b9904c07efe76fecd195a1d4f05b543e7c0b56b1
-  languageName: node
-  linkType: hard
-
 "caniuse-lite@npm:^1.0.30001826":
   version: 1.0.30001833
   resolution: "caniuse-lite@npm:1.0.30001833"
@@ -966,9 +959,6 @@ __metadata:
     eslint-plugin-react-hooks: "npm:^7.1.1"
     eslint-plugin-react-refresh: "npm:^0.5.8"
     globals: "npm:^17.15.0"
-    postcss: "npm:^8.5.35"
-    postcss-preset-mantine: "npm:^1.18.0"
-    postcss-simple-vars: "npm:^7.0.1"
     prettier: "npm:^3.10.2"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
@@ -1726,73 +1716,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"postcss-js@npm:^4.0.1":
-  version: 4.1.0
-  resolution: "postcss-js@npm:4.1.0"
-  dependencies:
-    camelcase-css: "npm:^2.0.1"
-  peerDependencies:
-    postcss: ^8.4.21
-  checksum: 10/32f5422478e60086e5d70b4ea6f4bcdb15baae16e9e311497fbbf5e6d07dfb5916e7fd61957e8664b923c8c68a5bd364cb0517d8e263cfd12cc601a1c1ab9ad2
-  languageName: node
-  linkType: hard
-
-"postcss-mixins@npm:^12.0.0":
-  version: 12.1.2
-  resolution: "postcss-mixins@npm:12.1.2"
-  dependencies:
-    postcss-js: "npm:^4.0.1"
-    postcss-simple-vars: "npm:^7.0.1"
-    sugarss: "npm:^5.0.0"
-    tinyglobby: "npm:^0.2.14"
-  peerDependencies:
-    postcss: ^8.2.14
-  checksum: 10/8e8d27077b9fa45dcddf6c1fa4d8241de1efc6793b6aa1bba903650b213ea03b351c39079dd20e24de1e3a682805aacacd85610d76fbb220b3779b33663d39b6
-  languageName: node
-  linkType: hard
-
-"postcss-nested@npm:^7.0.2":
-  version: 7.0.2
-  resolution: "postcss-nested@npm:7.0.2"
-  dependencies:
-    postcss-selector-parser: "npm:^7.0.0"
-  peerDependencies:
-    postcss: ^8.2.14
-  checksum: 10/adcb74bb94869f7313f2677bcdf5dd9e368602ca6d3e1c1e3da514ee00ccf5c2bdd414fdb9141de65b0b7aee83d8f2b149c0d3723bc4af5ee8b8062dc6e09c3d
-  languageName: node
-  linkType: hard
-
-"postcss-preset-mantine@npm:^1.18.0":
-  version: 1.18.0
-  resolution: "postcss-preset-mantine@npm:1.18.0"
-  dependencies:
-    postcss-mixins: "npm:^12.0.0"
-    postcss-nested: "npm:^7.0.2"
-  peerDependencies:
-    postcss: ">=8.0.0"
-  checksum: 10/f9d744a83ac43ca77163a19ede9c40e03e7ea6427855ce3d701eeda66bed598defeecc58aa7f478463c459d14f3e2091c84bbb4d93b7cf97e7ffde9ac09896d7
-  languageName: node
-  linkType: hard
-
-"postcss-selector-parser@npm:^7.0.0":
-  version: 7.2.1
-  resolution: "postcss-selector-parser@npm:7.2.1"
-  dependencies:
-    util-deprecate: "npm:^1.0.2"
-  checksum: 10/65a2f9d4c9189cab6ad14e973e801e54ae9b7a5ae8ff9744cea3a08d83ded0a9d07a85c452d0020a13b5345cba20223b3048fd4a593acea17b0a04edc3213e7d
-  languageName: node
-  linkType: hard
-
-"postcss-simple-vars@npm:^7.0.1":
-  version: 7.0.1
-  resolution: "postcss-simple-vars@npm:7.0.1"
-  peerDependencies:
-    postcss: ^8.2.1
-  checksum: 10/42b3cec6ea48ed48e7e280689b0e7f7ec96fac0020be49de0f198af9a162eb7543358e2c7c8db296fe3c8261a0037bf32d188715393edf1d5ede258a6990dfcc
-  languageName: node
-  linkType: hard
-
-"postcss@npm:^8.5.34, postcss@npm:^8.5.35":
+"postcss@npm:^8.5.34":
   version: 8.5.35
   resolution: "postcss@npm:8.5.35"
   dependencies:
@@ -2052,15 +1976,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"sugarss@npm:^5.0.0":
-  version: 5.0.2
-  resolution: "sugarss@npm:5.0.2"
-  peerDependencies:
-    postcss: ^8.3.3
-  checksum: 10/405e68e1fdbe273e54ab3acde1fb3ca86425441060270d64452bd1aa8037704c866d23de2ef7b919aa1c0fcec058d6b0dd135a88b9ff857cf3d4e19c77c931e9
-  languageName: node
-  linkType: hard
-
 "tabbable@npm:^6.0.0":
   version: 6.5.3
   resolution: "tabbable@npm:6.5.3"
@@ -2082,7 +1997,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"tinyglobby@npm:^0.2.12, tinyglobby@npm:^0.2.14, tinyglobby@npm:^0.2.17":
+"tinyglobby@npm:^0.2.12, tinyglobby@npm:^0.2.17":
   version: 0.2.17
   resolution: "tinyglobby@npm:0.2.17"
   dependencies:
@@ -2175,13 +2090,6 @@ __metadata:
     "@types/react":
       optional: true
   checksum: 10/2fec05eb851cdfc4a4657b1dfb434e686f346c3265ffc9db8a974bb58f8128bd4a708a3cc00e8f51655fccf81822ed4419ebed42f41610589e3aab0cf2492edb
-  languageName: node
-  linkType: hard
-
-"util-deprecate@npm:^1.0.2":
-  version: 1.0.2
-  resolution: "util-deprecate@npm:1.0.2"
-  checksum: 10/474acf1146cb2701fe3b074892217553dfcf9a031280919ba1b8d651a068c9b15d863b7303cb15bd00a862b498e6cf4ad7b4a08fb134edd5a6f7641681cb54a2
   languageName: node
   linkType: hard
 

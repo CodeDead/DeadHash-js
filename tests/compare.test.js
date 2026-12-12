@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DEFAULT_ALGORITHM_OPTIONS } from '../src/constants/algorithms.js';
+import en from '../src/i18n/locales/en.js';
 import {
   analyzeCompareHash,
+  buildCompareMismatchDetails,
   detectDuplicateFiles,
   evaluateComparison,
   evaluateMultiFileComparison,
@@ -37,6 +39,16 @@ test('analyzeCompareHash recognizes all CRC and cryptographic hex lengths', () =
     ['md4', 'md5', 'xxh3128'],
   );
   assert.equal(analyzeCompareHash('zzzz', DEFAULT_ALGORITHM_OPTIONS).isValidHex, false);
+
+  const allDisabled = analyzeCompareHash('34d2', DEFAULT_ALGORITHM_OPTIONS);
+  assert.equal(allDisabled.allCandidatesDisabled, true);
+  assert.equal(Object.hasOwn(allDisabled, 'disabledCandidates'), false);
+
+  const partiallyEnabled = analyzeCompareHash('00000000', DEFAULT_ALGORITHM_OPTIONS);
+  assert.equal(partiallyEnabled.allCandidatesDisabled, false);
+
+  const allEnabled = analyzeCompareHash('34d2', { ...DEFAULT_ALGORITHM_OPTIONS, crc16: true });
+  assert.equal(allEnabled.allCandidatesDisabled, false);
 });
 
 test('evaluateComparison matches case-insensitively and flags disabled vs uncalculated candidates', () => {
@@ -246,4 +258,21 @@ test('detectDuplicateFiles separates colliding short hashes when file sizes diff
   assert.deepEqual(dupes.groupsByPath.get('/small.bin'), { groupId: 1, count: 2 });
   assert.deepEqual(dupes.groupsByPath.get('/small-copy.bin'), { groupId: 1, count: 2 });
   assert.equal(dupes.groupsByPath.has('/large.bin'), false);
+});
+
+test('buildCompareMismatchDetails formats invalid hex, uncalculated, and disabled candidate hints', () => {
+  const hashes = [{ type: 'SHA-256', hash: 'b'.repeat(64) }];
+
+  const matched = evaluateComparison(hashes, 'b'.repeat(64), DEFAULT_ALGORITHM_OPTIONS);
+  assert.deepEqual(buildCompareMismatchDetails(matched, en), []);
+  assert.deepEqual(buildCompareMismatchDetails(null, en), []);
+
+  const invalid = evaluateComparison(hashes, 'not-hex', DEFAULT_ALGORITHM_OPTIONS);
+  assert.deepEqual(buildCompareMismatchDetails(invalid, en), [en.compareInvalidHex]);
+
+  const mixedMismatch = evaluateComparison(hashes, 'a'.repeat(64), DEFAULT_ALGORITHM_OPTIONS);
+  assert.deepEqual(buildCompareMismatchDetails(mixedMismatch, en), [
+    en.compareRecalculateHint.replace('{x}', 'BLAKE2s-256, BLAKE3'),
+    en.compareDisabledHint.replace('{x}', 'SHA3-256'),
+  ]);
 });

@@ -1,8 +1,8 @@
 import { Box, Container, Divider, Stack, Text, Title } from '@mantine/core';
-import { useSettings } from '../state/settingsContext';
+import { useLayoutSettings } from '../state/settingsContext';
 
 export const PageHeader = ({ title, subtitle }) => {
-  const { showPageHeaders } = useSettings();
+  const { showPageHeaders } = useLayoutSettings();
 
   if (!showPageHeaders) return null;
 

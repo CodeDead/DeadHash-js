@@ -1,38 +1,24 @@
 import { createContext, useContext } from 'react';
 
-export const SettingsContext = createContext(null);
 export const LocaleContext = createContext(null);
 export const HashDisplayContext = createContext(null);
+export const LayoutSettingsContext = createContext(null);
+export const RuntimeSettingsContext = createContext(null);
 export const SettingsActionsContext = createContext(null);
 
-export const useSettings = () => {
-  const context = useContext(SettingsContext);
+const useRequiredContext = (Context, hookName) => {
+  const context = useContext(Context);
   if (!context) {
-    throw new Error('useSettings must be used within SettingsProvider');
+    throw new Error(`${hookName} must be used within SettingsProvider`);
   }
   return context;
 };
 
-export const useLocale = () => {
-  const context = useContext(LocaleContext);
-  if (!context) {
-    throw new Error('useLocale must be used within SettingsProvider');
-  }
-  return context;
-};
-
-export const useHashDisplay = () => {
-  const context = useContext(HashDisplayContext);
-  if (!context) {
-    throw new Error('useHashDisplay must be used within SettingsProvider');
-  }
-  return context;
-};
-
-export const useSettingsActions = () => {
-  const context = useContext(SettingsActionsContext);
-  if (!context) {
-    throw new Error('useSettingsActions must be used within SettingsProvider');
-  }
-  return context;
-};
+export const useLocale = () => useRequiredContext(LocaleContext, 'useLocale');
+export const useHashDisplay = () => useRequiredContext(HashDisplayContext, 'useHashDisplay');
+export const useLayoutSettings = () =>
+  useRequiredContext(LayoutSettingsContext, 'useLayoutSettings');
+export const useRuntimeSettings = () =>
+  useRequiredContext(RuntimeSettingsContext, 'useRuntimeSettings');
+export const useSettingsActions = () =>
+  useRequiredContext(SettingsActionsContext, 'useSettingsActions');

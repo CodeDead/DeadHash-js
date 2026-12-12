@@ -1,4 +1,10 @@
-const getDefaultStorage = () => globalThis.localStorage;
+const getDefaultStorage = () => {
+  try {
+    return globalThis.localStorage;
+  } catch {
+    return undefined;
+  }
+};
 
 export const readStoredBoolean = (key, defaultValue, storage = getDefaultStorage()) => {
   try {
@@ -13,14 +19,6 @@ export const readStoredBoolean = (key, defaultValue, storage = getDefaultStorage
 export const writeStoredValue = (key, value, storage = getDefaultStorage()) => {
   try {
     storage?.setItem(key, String(value));
-  } catch {
-    // Ignore storage quota or privacy-mode errors
-  }
-};
-
-export const removeStoredValue = (key, storage = getDefaultStorage()) => {
-  try {
-    storage?.removeItem(key);
   } catch {
     // Ignore storage quota or privacy-mode errors
   }

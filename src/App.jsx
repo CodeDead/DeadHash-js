@@ -11,7 +11,7 @@ import { UpdateModal } from './components/UpdateModal';
 import FileHashPage from './pages/FileHashPage';
 import { checkForAppUpdates, shouldCheckForUpdates } from './services/updater';
 import { useHashActions, useHashLoadingStatus } from './state/hashContext';
-import { useSettings } from './state/settingsContext';
+import { useLocale, useRuntimeSettings } from './state/settingsContext';
 import { shouldEnableDragDrop } from './state/settingsState';
 
 const FilesHashPage = lazy(() => import('./pages/FilesHashPage'));
@@ -19,20 +19,11 @@ const TextHashPage = lazy(() => import('./pages/TextHashPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const AboutPage = lazy(() => import('./pages/AboutPage'));
 
-const App = () => {
-  const { canDragDrop, autoUpdate, isFlatpak, isFlatpakResolved, t } = useSettings();
-  const { setFilePath, addFilesPaths, beginFilesResolving, endFilesResolving } = useHashActions();
-  const { fileLoading, filesLoading } = useHashLoadingStatus();
-  const dragDropEnabled = shouldEnableDragDrop({
-    canDragDrop,
-    isFlatpak,
-    isFlatpakResolved,
-  });
+const StartupUpdateChecker = ({ onError }) => {
+  const { autoUpdate, isFlatpak, isFlatpakResolved } = useRuntimeSettings();
   const initialAutoUpdateRef = useRef(autoUpdate);
   const updateCheckedRef = useRef(false);
   const [startupUpdate, setStartupUpdate] = useState(null);
-  const [appError, setAppError] = useState(null);
-  const [navOpened, { toggle: toggleNav, close: closeNav }] = useDisclosure(false);
 
   useEffect(() => {
     if (updateCheckedRef.current || !isFlatpakResolved) return undefined;
@@ -68,21 +59,48 @@ const App = () => {
   }, [isFlatpak, isFlatpakResolved]);
 
   return (
+    <UpdateModal update={startupUpdate} onClose={() => setStartupUpdate(null)} onError={onError} />
+  );
+};
+
+const AppDropZone = ({ onError, children }) => {
+  const { canDragDrop, isFlatpak, isFlatpakResolved } = useRuntimeSettings();
+  const { setFilePath, addFilesPaths, beginFilesResolving, endFilesResolving } = useHashActions();
+  const { fileLoading, filesLoading } = useHashLoadingStatus();
+  const dragDropEnabled = shouldEnableDragDrop({
+    canDragDrop,
+    isFlatpak,
+    isFlatpakResolved,
+  });
+
+  return (
+    <DropZone
+      enabled={dragDropEnabled}
+      singleBusy={fileLoading}
+      multipleBusy={filesLoading}
+      onDropSingle={setFilePath}
+      onDropMultiple={addFilesPaths}
+      onMultipleResolvingStart={beginFilesResolving}
+      onMultipleResolvingEnd={endFilesResolving}
+      onError={onError}
+      singleRoute="/file"
+      multipleRoute="/files"
+    >
+      {children}
+    </DropZone>
+  );
+};
+
+const App = () => {
+  const { t } = useLocale();
+  const [appError, setAppError] = useState(null);
+  const [navOpened, { toggle: toggleNav, close: closeNav }] = useDisclosure(false);
+
+  return (
     <MantineProvider defaultColorScheme="auto" deduplicateInlineStyles>
       <ErrorBoundary title={t.errorTitle} reloadLabel={t.reload}>
         <BrowserRouter>
-          <DropZone
-            enabled={dragDropEnabled}
-            singleBusy={fileLoading}
-            multipleBusy={filesLoading}
-            onDropSingle={setFilePath}
-            onDropMultiple={addFilesPaths}
-            onMultipleResolvingStart={beginFilesResolving}
-            onMultipleResolvingEnd={endFilesResolving}
-            onError={setAppError}
-            singleRoute="/file"
-            multipleRoute="/files"
-          >
+          <AppDropZone onError={setAppError}>
             <AppShell
               header={{ height: 56 }}
               navbar={{ width: 240, breakpoint: 'sm', collapsed: { mobile: !navOpened } }}
@@ -100,11 +118,7 @@ const App = () => {
                   message={appError}
                   onClose={() => setAppError(null)}
                 />
-                <UpdateModal
-                  update={startupUpdate}
-                  onClose={() => setStartupUpdate(null)}
-                  onError={setAppError}
-                />
+                <StartupUpdateChecker onError={setAppError} />
                 <Suspense
                   fallback={
                     <Center mt="xl">
@@ -124,7 +138,7 @@ const App = () => {
                 </Suspense>
               </AppShell.Main>
             </AppShell>
-          </DropZone>
+          </AppDropZone>
         </BrowserRouter>
       </ErrorBoundary>
     </MantineProvider>

@@ -14,44 +14,89 @@ import {
   Title,
   useMantineColorScheme,
 } from '@mantine/core';
+import { AlgorithmPresetButtons } from '../components/AlgorithmPresetButtons';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { PageHeader } from '../components/PageHeader';
 import { UpdateCheckModals } from '../components/UpdateCheckModals';
 import {
-  ALL_ALGORITHMS,
   CRC_ALGORITHMS,
   CRYPTO_ALGORITHM_GROUPS,
-  DEFAULT_ALGORITHM_OPTIONS,
   NON_CRYPTO_ALGORITHMS,
 } from '../constants/algorithms';
 import { useUpdateCheck } from '../hooks/useUpdateCheck';
 import { LANGUAGES } from '../i18n';
 import { useHashActions, useHashAlgorithms } from '../state/hashContext';
-import { useSettings } from '../state/settingsContext';
+import {
+  useHashDisplay,
+  useLayoutSettings,
+  useLocale,
+  useRuntimeSettings,
+  useSettingsActions,
+} from '../state/settingsContext';
 
 const LANGUAGE_SELECT_DATA = LANGUAGES.map((lang) => ({
   value: lang.code,
   label: lang.label,
 }));
 
-const ALL_ALGORITHMS_ENABLED = Object.fromEntries(ALL_ALGORITHMS.map(({ key }) => [key, true]));
-const ALL_ALGORITHMS_DISABLED = Object.fromEntries(ALL_ALGORITHMS.map(({ key }) => [key, false]));
-
 const buildGroupToggleMap = (groupAlgorithms, enabled) =>
   Object.fromEntries(groupAlgorithms.map(({ key }) => [key, enabled]));
 
+const AlgorithmGroupSection = ({
+  title,
+  titleAs = 'section',
+  framed = true,
+  groupAlgorithms,
+  cols,
+  algorithms,
+  onToggleAlgorithm,
+  onBulkToggle,
+  selectAllLabel,
+  deselectAllLabel,
+}) => {
+  const allEnabled = groupAlgorithms.every(({ key }) => algorithms[key]);
+  const grid = (
+    <SimpleGrid cols={cols} spacing="sm">
+      {groupAlgorithms.map(({ key, label }) => (
+        <Checkbox
+          key={key}
+          checked={algorithms[key]}
+          onChange={(e) => onToggleAlgorithm(key, e.currentTarget.checked)}
+          label={label}
+        />
+      ))}
+    </SimpleGrid>
+  );
+
+  return (
+    <div>
+      <Group justify="space-between" align="center" mb="xs">
+        {titleAs === 'subsection' ? (
+          <Text size="xs" fw={600} c="dimmed" tt="uppercase">
+            {title}
+          </Text>
+        ) : (
+          <Title order={5}>{title}</Title>
+        )}
+        <Button
+          size="compact-xs"
+          variant="subtle"
+          onClick={() => onBulkToggle(buildGroupToggleMap(groupAlgorithms, !allEnabled))}
+        >
+          {allEnabled ? deselectAllLabel : selectAllLabel}
+        </Button>
+      </Group>
+      {framed ? <Card withBorder>{grid}</Card> : grid}
+    </div>
+  );
+};
+
 const SettingsPage = () => {
+  const { locale, t } = useLocale();
+  const { uppercaseHashes } = useHashDisplay();
+  const { showHeaderThemeButton, showHeaderLanguageButton, showPageHeaders } = useLayoutSettings();
+  const { autoUpdate, isFlatpak, isFlatpakResolved, canDragDrop } = useRuntimeSettings();
   const {
-    locale,
-    autoUpdate,
-    isFlatpak,
-    isFlatpakResolved,
-    canDragDrop,
-    showHeaderThemeButton,
-    showHeaderLanguageButton,
-    showPageHeaders,
-    uppercaseHashes,
-    t,
     setLocale,
     setAutoUpdate,
     setCanDragDrop,
@@ -60,9 +105,8 @@ const SettingsPage = () => {
     setShowPageHeaders,
     setUppercaseHashes,
     resetSettings,
-  } = useSettings();
-  const showUpdateControls = isFlatpakResolved && !isFlatpak;
-  const showDragDropControl = isFlatpakResolved && !isFlatpak;
+  } = useSettingsActions();
+  const isNativeDesktop = isFlatpakResolved && !isFlatpak;
   const { algorithms } = useHashAlgorithms();
   const { setAlgorithmEnabled, setAlgorithmsBulk, resetAlgorithms } = useHashActions();
   const { colorScheme, setColorScheme } = useMantineColorScheme();
@@ -80,7 +124,7 @@ const SettingsPage = () => {
     <>
       <PageHeader title={t.settings} subtitle={t.settingsSubtitle} />
       <Container size="lg" py="md">
-        {showUpdateControls ? (
+        {isNativeDesktop ? (
           <UpdateCheckModals
             result={result}
             error={error}
@@ -97,19 +141,19 @@ const SettingsPage = () => {
             </Title>
             <Card withBorder>
               <Stack gap="sm">
-                {showUpdateControls ? (
-                  <Checkbox
-                    checked={autoUpdate}
-                    onChange={(e) => setAutoUpdate(e.currentTarget.checked)}
-                    label={t.autoUpdate}
-                  />
-                ) : null}
-                {showDragDropControl ? (
-                  <Checkbox
-                    checked={canDragDrop}
-                    onChange={(e) => setCanDragDrop(e.currentTarget.checked)}
-                    label={t.dragAndDrop}
-                  />
+                {isNativeDesktop ? (
+                  <>
+                    <Checkbox
+                      checked={autoUpdate}
+                      onChange={(e) => setAutoUpdate(e.currentTarget.checked)}
+                      label={t.autoUpdate}
+                    />
+                    <Checkbox
+                      checked={canDragDrop}
+                      onChange={(e) => setCanDragDrop(e.currentTarget.checked)}
+                      label={t.dragAndDrop}
+                    />
+                  </>
                 ) : null}
                 <Checkbox
                   checked={showHeaderThemeButton}
@@ -148,31 +192,7 @@ const SettingsPage = () => {
           <div>
             <Group justify="space-between" align="center" mb="sm" wrap="wrap" gap="xs">
               <Title order={4}>{t.algorithms}</Title>
-              <Group gap="xs">
-                <Button
-                  size="compact-xs"
-                  variant="light"
-                  onClick={() => setAlgorithmsBulk(ALL_ALGORITHMS_ENABLED)}
-                >
-                  {t.selectAll}
-                </Button>
-                <Button
-                  size="compact-xs"
-                  variant="light"
-                  color="gray"
-                  onClick={() => setAlgorithmsBulk(ALL_ALGORITHMS_DISABLED)}
-                >
-                  {t.deselectAll}
-                </Button>
-                <Button
-                  size="compact-xs"
-                  variant="light"
-                  color="teal"
-                  onClick={() => setAlgorithmsBulk(DEFAULT_ALGORITHM_OPTIONS)}
-                >
-                  {t.recommended}
-                </Button>
-              </Group>
+              <AlgorithmPresetButtons />
             </Group>
 
             <Stack gap="md">
@@ -182,113 +202,48 @@ const SettingsPage = () => {
                 </Title>
                 <Card withBorder>
                   <Stack gap="md">
-                    {CRYPTO_ALGORITHM_GROUPS.map((group, index) => {
-                      const allInGroupEnabled = group.algorithms.every(
-                        ({ key }) => algorithms[key],
-                      );
-                      return (
-                        <Fragment key={group.id}>
-                          {index > 0 ? <Divider /> : null}
-                          <div>
-                            <Group justify="space-between" align="center" mb="xs">
-                              <Text size="xs" fw={600} c="dimmed" tt="uppercase">
-                                {group.labelKey ? t[group.labelKey] : group.label}
-                              </Text>
-                              <Button
-                                size="compact-xs"
-                                variant="subtle"
-                                onClick={() =>
-                                  setAlgorithmsBulk(
-                                    buildGroupToggleMap(group.algorithms, !allInGroupEnabled),
-                                  )
-                                }
-                              >
-                                {allInGroupEnabled ? t.deselectAll : t.selectAll}
-                              </Button>
-                            </Group>
-                            <SimpleGrid cols={{ base: 2, sm: 4 }} spacing="sm">
-                              {group.algorithms.map(({ key, label }) => (
-                                <Checkbox
-                                  key={key}
-                                  checked={algorithms[key]}
-                                  onChange={(e) =>
-                                    setAlgorithmEnabled(key, e.currentTarget.checked)
-                                  }
-                                  label={label}
-                                />
-                              ))}
-                            </SimpleGrid>
-                          </div>
-                        </Fragment>
-                      );
-                    })}
+                    {CRYPTO_ALGORITHM_GROUPS.map((group, index) => (
+                      <Fragment key={group.id}>
+                        {index > 0 ? <Divider /> : null}
+                        <AlgorithmGroupSection
+                          title={group.labelKey ? t[group.labelKey] : group.label}
+                          titleAs="subsection"
+                          framed={false}
+                          groupAlgorithms={group.algorithms}
+                          cols={{ base: 2, sm: 4 }}
+                          algorithms={algorithms}
+                          onToggleAlgorithm={setAlgorithmEnabled}
+                          onBulkToggle={setAlgorithmsBulk}
+                          selectAllLabel={t.selectAll}
+                          deselectAllLabel={t.deselectAll}
+                        />
+                      </Fragment>
+                    ))}
                   </Stack>
                 </Card>
               </div>
 
-              <div>
-                <Group justify="space-between" align="center" mb="xs">
-                  <Title order={5}>{t.cyclicRedundancyCheck}</Title>
-                  <Button
-                    size="compact-xs"
-                    variant="subtle"
-                    onClick={() => {
-                      const allCrcEnabled = CRC_ALGORITHMS.every(({ key }) => algorithms[key]);
-                      setAlgorithmsBulk(buildGroupToggleMap(CRC_ALGORITHMS, !allCrcEnabled));
-                    }}
-                  >
-                    {CRC_ALGORITHMS.every(({ key }) => algorithms[key])
-                      ? t.deselectAll
-                      : t.selectAll}
-                  </Button>
-                </Group>
-                <Card withBorder>
-                  <SimpleGrid cols={{ base: 2, sm: 5 }} spacing="sm">
-                    {CRC_ALGORITHMS.map(({ key, label }) => (
-                      <Checkbox
-                        key={key}
-                        checked={algorithms[key]}
-                        onChange={(e) => setAlgorithmEnabled(key, e.currentTarget.checked)}
-                        label={label}
-                      />
-                    ))}
-                  </SimpleGrid>
-                </Card>
-              </div>
+              <AlgorithmGroupSection
+                title={t.cyclicRedundancyCheck}
+                groupAlgorithms={CRC_ALGORITHMS}
+                cols={{ base: 2, sm: 5 }}
+                algorithms={algorithms}
+                onToggleAlgorithm={setAlgorithmEnabled}
+                onBulkToggle={setAlgorithmsBulk}
+                selectAllLabel={t.selectAll}
+                deselectAllLabel={t.deselectAll}
+              />
 
-              <div>
-                <Group justify="space-between" align="center" mb="xs">
-                  <Title order={5}>{t.nonCryptographic}</Title>
-                  <Button
-                    size="compact-xs"
-                    variant="subtle"
-                    onClick={() => {
-                      const allNonCryptoEnabled = NON_CRYPTO_ALGORITHMS.every(
-                        ({ key }) => algorithms[key],
-                      );
-                      setAlgorithmsBulk(
-                        buildGroupToggleMap(NON_CRYPTO_ALGORITHMS, !allNonCryptoEnabled),
-                      );
-                    }}
-                  >
-                    {NON_CRYPTO_ALGORITHMS.every(({ key }) => algorithms[key])
-                      ? t.deselectAll
-                      : t.selectAll}
-                  </Button>
-                </Group>
-                <Card withBorder>
-                  <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="sm">
-                    {NON_CRYPTO_ALGORITHMS.map(({ key, label }) => (
-                      <Checkbox
-                        key={key}
-                        checked={algorithms[key]}
-                        onChange={(e) => setAlgorithmEnabled(key, e.currentTarget.checked)}
-                        label={label}
-                      />
-                    ))}
-                  </SimpleGrid>
-                </Card>
-              </div>
+              <AlgorithmGroupSection
+                title={t.nonCryptographic}
+                groupAlgorithms={NON_CRYPTO_ALGORITHMS}
+                cols={{ base: 2, sm: 3 }}
+                algorithms={algorithms}
+                onToggleAlgorithm={setAlgorithmEnabled}
+                onBulkToggle={setAlgorithmsBulk}
+                selectAllLabel={t.selectAll}
+                deselectAllLabel={t.deselectAll}
+              />
             </Stack>
           </div>
 
@@ -311,8 +266,8 @@ const SettingsPage = () => {
             </Card>
           </div>
 
-          <Group justify={showUpdateControls ? 'space-between' : 'flex-end'}>
-            {showUpdateControls ? (
+          <Group justify={isNativeDesktop ? 'space-between' : 'flex-end'}>
+            {isNativeDesktop ? (
               <Button onClick={checkUpdates} loading={loading}>
                 {t.checkForUpdates}
               </Button>

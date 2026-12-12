@@ -9,54 +9,21 @@ export const HashFilesProgressContext = createContext(null);
 export const HashTextContext = createContext(null);
 export const HashLoadingStatusContext = createContext(null);
 
-export const useHashActions = () => {
-  const context = useContext(HashActionsContext);
+const useRequiredContext = (Context, hookName) => {
+  const context = useContext(Context);
   if (!context) {
-    throw new Error('useHashActions must be used within HashProvider');
+    throw new Error(`${hookName} must be used within HashProvider`);
   }
   return context;
 };
 
-export const useHashAlgorithms = () => {
-  const context = useContext(HashAlgorithmsContext);
-  if (!context) {
-    throw new Error('useHashAlgorithms must be used within HashProvider');
-  }
-  return context;
-};
-
-export const useHashFile = () => {
-  const context = useContext(HashFileContext);
-  if (!context) {
-    throw new Error('useHashFile must be used within HashProvider');
-  }
-  return context;
-};
-
+export const useHashActions = () => useRequiredContext(HashActionsContext, 'useHashActions');
+export const useHashAlgorithms = () =>
+  useRequiredContext(HashAlgorithmsContext, 'useHashAlgorithms');
+export const useHashFile = () => useRequiredContext(HashFileContext, 'useHashFile');
 export const useHashFileProgress = () => useContext(HashFileProgressContext);
-
-export const useHashFiles = () => {
-  const context = useContext(HashFilesContext);
-  if (!context) {
-    throw new Error('useHashFiles must be used within HashProvider');
-  }
-  return context;
-};
-
+export const useHashFiles = () => useRequiredContext(HashFilesContext, 'useHashFiles');
 export const useHashFilesProgress = () => useContext(HashFilesProgressContext);
-
-export const useHashText = () => {
-  const context = useContext(HashTextContext);
-  if (!context) {
-    throw new Error('useHashText must be used within HashProvider');
-  }
-  return context;
-};
-
-export const useHashLoadingStatus = () => {
-  const context = useContext(HashLoadingStatusContext);
-  if (!context) {
-    throw new Error('useHashLoadingStatus must be used within HashProvider');
-  }
-  return context;
-};
+export const useHashText = () => useRequiredContext(HashTextContext, 'useHashText');
+export const useHashLoadingStatus = () =>
+  useRequiredContext(HashLoadingStatusContext, 'useHashLoadingStatus');

@@ -1,4 +1,3 @@
-import { useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { Divider, Loader, NavLink, Stack } from '@mantine/core';
 import IconFile from '@tabler/icons-react/icons/IconFile';
@@ -8,6 +7,7 @@ import IconHelp from '@tabler/icons-react/icons/IconHelp';
 import IconInfoCircle from '@tabler/icons-react/icons/IconInfoCircle';
 import IconKey from '@tabler/icons-react/icons/IconKey';
 import IconSettings from '@tabler/icons-react/icons/IconSettings';
+import { useExternalOpener } from '../hooks/useExternalOpener';
 import { openHelpDocumentation } from '../services/tauri';
 import { useHashLoadingStatus } from '../state/hashContext';
 import { useLocale } from '../state/settingsContext';
@@ -17,7 +17,7 @@ export const AppNavbar = ({ onNavigate, onError }) => {
   const { fileLoading, filesLoading, textLoading } = useHashLoadingStatus();
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const openingHelpRef = useRef(false);
+  const triggerOpenHelp = useExternalOpener(openHelpDocumentation, onError);
 
   const isFileRoute = pathname === '/' || pathname === '/file';
 
@@ -31,15 +31,7 @@ export const AppNavbar = ({ onNavigate, onError }) => {
 
   const openHelp = () => {
     onNavigate?.();
-    if (openingHelpRef.current) return;
-    openingHelpRef.current = true;
-    openHelpDocumentation()
-      .catch((error) => {
-        onError?.(String(error));
-      })
-      .finally(() => {
-        openingHelpRef.current = false;
-      });
+    triggerOpenHelp();
   };
 
   return (

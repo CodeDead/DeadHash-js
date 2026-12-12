@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button, Menu } from '@mantine/core';
 import IconBraces from '@tabler/icons-react/icons/IconBraces';
 import IconCheck from '@tabler/icons-react/icons/IconCheck';
@@ -6,27 +6,37 @@ import IconChevronDown from '@tabler/icons-react/icons/IconChevronDown';
 import IconFileCode from '@tabler/icons-react/icons/IconFileCode';
 import IconFileSpreadsheet from '@tabler/icons-react/icons/IconFileSpreadsheet';
 import IconFileText from '@tabler/icons-react/icons/IconFileText';
+import { EXPORT_FORMAT_IDS } from '../constants/exportFormats';
+import { useMountedRef } from '../hooks/useMountedRef';
+import { useTransientValue } from '../hooks/useTransientValue';
 import { exportHashes, exportMultiFileHashes } from '../services/tauri';
-import { useSettings } from '../state/settingsContext';
+import { useHashDisplay, useLocale, useSettingsActions } from '../state/settingsContext';
 import { formatHashesCase } from '../utils/format';
 
-const EXPORT_FORMATS = [
-  { id: 'csv', label: 'CSV', icon: IconFileSpreadsheet },
-  { id: 'json', label: 'JSON', icon: IconBraces },
-  { id: 'html', label: 'HTML', icon: IconFileCode },
-  { id: 'txt', label: 'TXT', icon: IconFileText },
-];
+const EXPORT_FORMAT_ICONS = {
+  csv: IconFileSpreadsheet,
+  json: IconBraces,
+  html: IconFileCode,
+  txt: IconFileText,
+};
+
+const EXPORT_FORMATS = EXPORT_FORMAT_IDS.map((id) => ({
+  id,
+  label: id.toUpperCase(),
+  icon: EXPORT_FORMAT_ICONS[id],
+}));
 
 const EXPORT_FORMAT_LIST = EXPORT_FORMATS.map(({ label }) => label).join(', ');
 
 export const ExportButton = ({ hashes, entries, disabled = false, onError }) => {
-  const { t, uppercaseHashes, exportFormat, setExportFormat } = useSettings();
+  const { t } = useLocale();
+  const { uppercaseHashes, exportFormat } = useHashDisplay();
+  const { setExportFormat } = useSettingsActions();
   const [exporting, setExporting] = useState(false);
   const [menuOpened, setMenuOpened] = useState(false);
-  const [exportedTargetRef, setExportedTargetRef] = useState(null);
+  const [exportedTargetRef, triggerExported, clearExported] = useTransientValue(1500);
   const exportingRef = useRef(false);
-  const mountedRef = useRef(true);
-  const feedbackTimerRef = useRef(null);
+  const mountedRef = useMountedRef();
   const isDisabled = disabled || exporting;
   const isMultiFile = Array.isArray(entries) && entries.length > 0;
   const activeTarget = isMultiFile ? entries : hashes;
@@ -37,24 +47,12 @@ export const ExportButton = ({ hashes, entries, disabled = false, onError }) => 
   }
   const effectiveMenuOpened = !isDisabled && menuOpened;
 
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-      if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
-    };
-  }, []);
-
   const handleExport = async (targetFormat = exportFormat) => {
     if (disabled || !activeTarget?.length || exportingRef.current) return;
     const targetRef = activeTarget;
     exportingRef.current = true;
     setExporting(true);
-    setExportedTargetRef(null);
-    if (feedbackTimerRef.current) {
-      clearTimeout(feedbackTimerRef.current);
-      feedbackTimerRef.current = null;
-    }
+    clearExported();
     try {
       const saved = isMultiFile
         ? await exportMultiFileHashes(
@@ -66,11 +64,8 @@ export const ExportButton = ({ hashes, entries, disabled = false, onError }) => 
             })),
           )
         : await exportHashes(targetFormat, formatHashesCase(targetRef, uppercaseHashes));
-      if (saved && mountedRef.current) {
-        setExportedTargetRef(targetRef);
-        feedbackTimerRef.current = setTimeout(() => {
-          if (mountedRef.current) setExportedTargetRef(null);
-        }, 1500);
+      if (saved) {
+        triggerExported(targetRef);
       }
     } catch (error) {
       if (mountedRef.current) onError?.(String(error));

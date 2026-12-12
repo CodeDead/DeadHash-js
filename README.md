@@ -3,7 +3,7 @@
 # DeadHash
 
 ![GitHub package.json version](https://img.shields.io/github/package-json/v/CodeDead/DeadHash-js)
-![GitHub](https://img.shields.io/github/license/CodeDead/DeadHash-Js)
+![GitHub](https://img.shields.io/github/license/CodeDead/DeadHash-js)
 ![GitHub all releases](https://img.shields.io/github/downloads/CodeDead/DeadHash-js/total)
 
 <a href="https://flathub.org/apps/com.codedead.deadhash"><img height="50" alt="Get it on Flathub" src="https://flathub.org/api/badge?svg&amp;locale=en"/></a>
@@ -37,7 +37,7 @@ Built with [Tauri v2](https://v2.tauri.app/) (Rust `1.100.1`), [Vite](https://vi
 ## Features
 
 - Parallel multi-core native streaming hashing in Rust with pipelined I/O (including slice-by-16 CRC8/CRC16/CRC24, hardware-accelerated SHA-1/SHA-2, and SIMD-accelerated BLAKE3, CRC32, XXH3-64, and XXH3-128), overall and per-file completed-bytes progress bars, mid-calculation cancellation for single files, batches, and text, and post-calculation size/speed stats
-- Multi-file batch hashing table with recursive folder selection and drag-and-drop expansion, sticky file column and header, filename disambiguation, search/status filtering, sorting, automatic duplicate-file detection, and row-level retry/removal
+- Multi-file batch hashing table with recursive folder selection and drag-and-drop expansion, sticky file column and header, filename disambiguation, search/status filtering, sorting, automatic duplicate-file detection (matching size and hash set), and cancellable row-level retry/removal
 - Case-insensitive hash comparison (normalizing optional `0x` prefixes and whitespace/colon separators) with match/mismatch banners, live hash-length hints, recalculate hints, and disabled-algorithm warnings
 - Quick algorithm presets, per-group toggles, inline algorithm popover selector, and background calculation indicators in the navigation sidebar
 - One-click VirusTotal lookup for calculated file hashes (using SHA-256, SHA-1, or MD5)
@@ -114,6 +114,7 @@ yarn format:check
 yarn test
 cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings -D dead_code
+cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --no-default-features --features flatpak -- -D warnings -D dead_code
 cargo test --manifest-path src-tauri/Cargo.toml
 ```
 

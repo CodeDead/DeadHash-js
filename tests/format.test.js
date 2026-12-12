@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   buildDisambiguatedParents,
+  clampProgressPercentage,
   formatBytes,
   formatDuration,
   formatHash,
@@ -42,9 +43,21 @@ test('formatDuration handles boundary rounding cleanly', () => {
   assert.equal(formatDuration(500), '500 ms');
   assert.equal(formatDuration(999.6), '1.00 s');
   assert.equal(formatDuration(1250), '1.25 s');
+  assert.equal(formatDuration(9996), '10.0 s');
   assert.equal(formatDuration(12_340), '12.3 s');
   assert.equal(formatDuration(59_990), '1m 0s');
   assert.equal(formatDuration(90_000), '1m 30s');
+});
+
+test('clampProgressPercentage clamps invalid, intermediate, and complete values safely', () => {
+  assert.equal(clampProgressPercentage(Number.NaN), 0);
+  assert.equal(clampProgressPercentage(Number.POSITIVE_INFINITY), 0);
+  assert.equal(clampProgressPercentage(-10), 0);
+  assert.equal(clampProgressPercentage(0), 0);
+  assert.equal(clampProgressPercentage(42.9), 42);
+  assert.equal(clampProgressPercentage(99.9), 99);
+  assert.equal(clampProgressPercentage(100), 100);
+  assert.equal(clampProgressPercentage(105), 100);
 });
 
 test('hash case and clipboard formatting helpers work', () => {

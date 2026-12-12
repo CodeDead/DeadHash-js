@@ -18,7 +18,7 @@ const CANDIDATE_KEYS_BY_HEX_LENGTH = {
   128: ['sha512', 'sha3512', 'blake2b512'],
 };
 
-export const normalizeCompareHash = (rawValue) => {
+const normalizeCompareHash = (rawValue) => {
   const trimmed = rawValue?.trim() ?? '';
   if (!trimmed) return '';
   const withoutPrefix = trimmed.replace(/^0x/i, '');
@@ -36,20 +36,50 @@ export const analyzeCompareHash = (rawValue, enabledAlgorithms) => {
   const isValidHex = HEX_PATTERN.test(normalized);
   const keys = isValidHex ? (CANDIDATE_KEYS_BY_HEX_LENGTH[normalized.length] ?? []) : [];
   const candidates = keys.map((key) => ALGORITHMS_BY_KEY[key]).filter(Boolean);
-  const disabledCandidates = enabledAlgorithms
-    ? candidates.filter((alg) => !enabledAlgorithms[alg.key])
-    : [];
   const allCandidatesDisabled =
-    candidates.length > 0 && disabledCandidates.length === candidates.length;
+    Boolean(enabledAlgorithms) &&
+    candidates.length > 0 &&
+    candidates.every((alg) => !enabledAlgorithms[alg.key]);
 
   return {
     trimmed: normalized,
     length: normalized.length,
     isValidHex,
     candidates,
-    disabledCandidates,
     allCandidatesDisabled,
   };
+};
+
+const partitionMissingCandidates = (candidates, calculatedTypes, enabledAlgorithms) => {
+  const missingCandidates = candidates.filter((alg) => !calculatedTypes.has(alg.label));
+  return {
+    missingDisabledCandidates: enabledAlgorithms
+      ? missingCandidates.filter((alg) => !enabledAlgorithms[alg.key])
+      : [],
+    missingUncalculatedCandidates: enabledAlgorithms
+      ? missingCandidates.filter((alg) => Boolean(enabledAlgorithms[alg.key]))
+      : [],
+  };
+};
+
+export const buildCompareMismatchDetails = (comparison, t) => {
+  if (!comparison || comparison.matched) return [];
+  if (!comparison.analysis.isValidHex) {
+    return [t.compareInvalidHex];
+  }
+
+  const details = [];
+  if (comparison.missingUncalculatedCandidates.length > 0) {
+    const uncalculatedLabels = comparison.missingUncalculatedCandidates
+      .map((alg) => alg.label)
+      .join(', ');
+    details.push(t.compareRecalculateHint.replace('{x}', uncalculatedLabels));
+  }
+  if (comparison.missingDisabledCandidates.length > 0) {
+    const disabledLabels = comparison.missingDisabledCandidates.map((alg) => alg.label).join(', ');
+    details.push(t.compareDisabledHint.replace('{x}', disabledLabels));
+  }
+  return details;
 };
 
 export const evaluateComparison = (hashes, rawCompareHash, enabledAlgorithms) => {
@@ -70,13 +100,11 @@ export const evaluateComparison = (hashes, rawCompareHash, enabledAlgorithms) =>
   }
 
   const calculatedTypes = new Set(hashes.map((item) => item.type));
-  const missingCandidates = analysis.candidates.filter((alg) => !calculatedTypes.has(alg.label));
-  const missingDisabledCandidates = enabledAlgorithms
-    ? missingCandidates.filter((alg) => !enabledAlgorithms[alg.key])
-    : [];
-  const missingUncalculatedCandidates = enabledAlgorithms
-    ? missingCandidates.filter((alg) => Boolean(enabledAlgorithms[alg.key]))
-    : [];
+  const { missingDisabledCandidates, missingUncalculatedCandidates } = partitionMissingCandidates(
+    analysis.candidates,
+    calculatedTypes,
+    enabledAlgorithms,
+  );
 
   return {
     matched: false,
@@ -87,10 +115,13 @@ export const evaluateComparison = (hashes, rawCompareHash, enabledAlgorithms) =>
   };
 };
 
-export const evaluateMultiFileComparison = (results, rawCompareHash, enabledAlgorithms) => {
-  const completedItems = Array.isArray(results)
+const getCompletedItems = (results) =>
+  Array.isArray(results)
     ? results.filter((item) => item?.status === 'completed' && item.hashes?.length > 0)
     : [];
+
+export const evaluateMultiFileComparison = (results, rawCompareHash, enabledAlgorithms) => {
+  const completedItems = getCompletedItems(results);
   const analysis = analyzeCompareHash(rawCompareHash, enabledAlgorithms);
   if (!analysis || completedItems.length === 0) return null;
 
@@ -135,13 +166,11 @@ export const evaluateMultiFileComparison = (results, rawCompareHash, enabledAlgo
       calculatedTypes.add(hashItem.type);
     }
   }
-  const missingCandidates = analysis.candidates.filter((alg) => !calculatedTypes.has(alg.label));
-  const missingDisabledCandidates = enabledAlgorithms
-    ? missingCandidates.filter((alg) => !enabledAlgorithms[alg.key])
-    : [];
-  const missingUncalculatedCandidates = enabledAlgorithms
-    ? missingCandidates.filter((alg) => Boolean(enabledAlgorithms[alg.key]))
-    : [];
+  const { missingDisabledCandidates, missingUncalculatedCandidates } = partitionMissingCandidates(
+    analysis.candidates,
+    calculatedTypes,
+    enabledAlgorithms,
+  );
 
   return {
     matched: false,
@@ -158,9 +187,7 @@ export const evaluateMultiFileComparison = (results, rawCompareHash, enabledAlgo
 const compareAlgorithmNames = (a, b) => (a.type < b.type ? -1 : a.type > b.type ? 1 : 0);
 
 export const detectDuplicateFiles = (results) => {
-  const completedItems = Array.isArray(results)
-    ? results.filter((item) => item?.status === 'completed' && item.hashes?.length > 0)
-    : [];
+  const completedItems = getCompletedItems(results);
 
   const signatureToPaths = new Map();
   for (const item of completedItems) {

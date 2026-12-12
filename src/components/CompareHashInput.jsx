@@ -1,48 +1,28 @@
-import { useEffect, useMemo, useRef } from 'react';
-import { Stack, Text, TextInput } from '@mantine/core';
+import { useMemo, useRef } from 'react';
+import { Checkbox, Stack, Text, TextInput } from '@mantine/core';
+import { useEditableClipboard } from '../hooks/useEditableClipboard';
 import { useHashAlgorithms } from '../state/hashContext';
 import { useLocale } from '../state/settingsContext';
-import { copyFromInputOrValue, mergePastedText, readClipboardText } from '../utils/clipboard';
 import { analyzeCompareHash } from '../utils/compare';
 import { ContextMenuArea } from './ContextMenuArea';
 
-export const CompareHashInput = ({ value, onChange, onError }) => {
+const CompareHashInput = ({ value, onChange, onError }) => {
   const { t } = useLocale();
   const { algorithms } = useHashAlgorithms();
   const inputRef = useRef(null);
-  const mountedRef = useRef(true);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
-  const handleCopy = () => {
-    copyFromInputOrValue(inputRef.current, inputRef.current?.value ?? value).catch((error) => {
-      if (mountedRef.current) onError?.(String(error));
-    });
-  };
-
-  const handlePaste = () => {
-    readClipboardText()
-      .then((text) => {
-        if (!mountedRef.current) return;
-        const currentValue = inputRef.current?.value ?? value;
-        onChange(mergePastedText(inputRef.current, currentValue, text));
-      })
-      .catch((error) => {
-        if (mountedRef.current) onError?.(String(error));
-      });
-  };
+  const clipboardMenuProps = useEditableClipboard({
+    inputRef,
+    value,
+    onChange,
+    onError,
+  });
 
   const analysis = useMemo(() => analyzeCompareHash(value, algorithms), [value, algorithms]);
   const candidateLabels = analysis?.candidates.map((alg) => alg.label).join(', ') ?? '';
 
   return (
     <Stack gap={4}>
-      <ContextMenuArea onCopy={value ? handleCopy : undefined} onPaste={handlePaste}>
+      <ContextMenuArea {...clipboardMenuProps}>
         <TextInput
           ref={inputRef}
           w="100%"
@@ -73,5 +53,21 @@ export const CompareHashInput = ({ value, onChange, onError }) => {
         </>
       ) : null}
     </Stack>
+  );
+};
+
+export const CompareHashSection = ({ comparing, onToggleComparing, value, onChange, onError }) => {
+  const { t } = useLocale();
+
+  return (
+    <>
+      <Checkbox
+        checked={comparing}
+        onChange={(e) => onToggleComparing(e.currentTarget.checked)}
+        label={t.compare}
+      />
+
+      {comparing ? <CompareHashInput value={value} onChange={onChange} onError={onError} /> : null}
+    </>
   );
 };
