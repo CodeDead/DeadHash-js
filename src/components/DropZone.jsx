@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { Box, Center, Overlay, Paper, Stack, Text } from '@mantine/core';
+import { Box, Overlay, Paper, Stack, Text } from '@mantine/core';
 import IconFileUpload from '@tabler/icons-react/icons/IconFileUpload';
 import { resolveInputPaths, subscribeDragDrop } from '../services/tauri';
 import { useLocale } from '../state/settingsContext';
@@ -25,30 +25,34 @@ export const DropZone = ({
   const { pathname } = useLocation();
   const [dragging, setDragging] = useState(false);
   const [dragIntent, setDragIntent] = useState(null);
-  const onDropSingleRef = useRef(onDropSingle);
-  const onDropMultipleRef = useRef(onDropMultiple);
-  const onMultipleResolvingStartRef = useRef(onMultipleResolvingStart);
-  const onMultipleResolvingEndRef = useRef(onMultipleResolvingEnd);
-  const onErrorRef = useRef(onError);
-  const singleBusyRef = useRef(singleBusy);
-  const multipleBusyRef = useRef(multipleBusy);
-  const singleRouteRef = useRef(singleRoute);
-  const multipleRouteRef = useRef(multipleRoute);
-  const pathnameRef = useRef(pathname);
-  const navigateRef = useRef(navigate);
+  const latestRef = useRef({
+    onDropSingle,
+    onDropMultiple,
+    onMultipleResolvingStart,
+    onMultipleResolvingEnd,
+    onError,
+    singleBusy,
+    multipleBusy,
+    singleRoute,
+    multipleRoute,
+    pathname,
+    navigate,
+  });
 
   useEffect(() => {
-    onDropSingleRef.current = onDropSingle;
-    onDropMultipleRef.current = onDropMultiple;
-    onMultipleResolvingStartRef.current = onMultipleResolvingStart;
-    onMultipleResolvingEndRef.current = onMultipleResolvingEnd;
-    onErrorRef.current = onError;
-    singleBusyRef.current = singleBusy;
-    multipleBusyRef.current = multipleBusy;
-    singleRouteRef.current = singleRoute;
-    multipleRouteRef.current = multipleRoute;
-    pathnameRef.current = pathname;
-    navigateRef.current = navigate;
+    latestRef.current = {
+      onDropSingle,
+      onDropMultiple,
+      onMultipleResolvingStart,
+      onMultipleResolvingEnd,
+      onError,
+      singleBusy,
+      multipleBusy,
+      singleRoute,
+      multipleRoute,
+      pathname,
+      navigate,
+    };
   }, [
     onDropSingle,
     onDropMultiple,
@@ -73,10 +77,11 @@ export const DropZone = ({
     let releaseActiveResolving = null;
 
     const resolveDragIntent = (paths) => {
-      if (pathnameRef.current === multipleRouteRef.current) {
+      const latest = latestRef.current;
+      if (latest.pathname === latest.multipleRoute) {
         return 'multiple';
       }
-      if (Array.isArray(paths) && paths.length > 1 && Boolean(onDropMultipleRef.current)) {
+      if (Array.isArray(paths) && paths.length > 1 && Boolean(latest.onDropMultiple)) {
         return 'multiple';
       }
       return 'single';
@@ -84,10 +89,7 @@ export const DropZone = ({
 
     const isBusyForIntent = (intent) => {
       if (resolving) return true;
-      if (intent === 'multiple') {
-        return multipleBusyRef.current;
-      }
-      return singleBusyRef.current;
+      return intent === 'multiple' ? latestRef.current.multipleBusy : latestRef.current.singleBusy;
     };
 
     const handleDropPaths = async (rawPaths) => {
@@ -96,7 +98,8 @@ export const DropZone = ({
       if (isBusyForIntent(initialIntent)) return;
 
       resolving = true;
-      const trackMultipleResolving = Boolean(onDropMultipleRef.current) && !multipleBusyRef.current;
+      const trackMultipleResolving =
+        Boolean(latestRef.current.onDropMultiple) && !latestRef.current.multipleBusy;
       let startedMultipleResolving = false;
       let releasedMultipleResolving = false;
       let resolveIndicatorTimer = null;
@@ -107,12 +110,12 @@ export const DropZone = ({
           startedMultipleResolving ||
           releasedMultipleResolving ||
           !active ||
-          multipleBusyRef.current
+          latestRef.current.multipleBusy
         ) {
           return;
         }
         startedMultipleResolving = true;
-        onMultipleResolvingStartRef.current?.();
+        latestRef.current.onMultipleResolvingStart?.();
       };
 
       const releaseMultipleResolving = () => {
@@ -125,7 +128,7 @@ export const DropZone = ({
         }
         if (startedMultipleResolving && !releasedMultipleResolving) {
           releasedMultipleResolving = true;
-          onMultipleResolvingEndRef.current?.();
+          latestRef.current.onMultipleResolvingEnd?.();
         }
       };
 
@@ -143,7 +146,7 @@ export const DropZone = ({
       }
 
       try {
-        const expandDirectories = !(initialIntent === 'single' && multipleBusyRef.current);
+        const expandDirectories = !(initialIntent === 'single' && latestRef.current.multipleBusy);
         let resolved;
         try {
           resolved = await resolveInputPaths(rawPaths, true, expandDirectories);
@@ -157,32 +160,32 @@ export const DropZone = ({
         if (!expandDirectories && hadDirectory) return;
         if (files.length === 0) return;
 
-        const isMultipleRoute = pathnameRef.current === multipleRouteRef.current;
+        const latest = latestRef.current;
+        const isMultipleRoute = latest.pathname === latest.multipleRoute;
         const useMultiple =
-          (isMultipleRoute || hadDirectory || files.length > 1) &&
-          Boolean(onDropMultipleRef.current);
+          (isMultipleRoute || hadDirectory || files.length > 1) && Boolean(latest.onDropMultiple);
 
         if (useMultiple) {
           const ownedResolving = startedMultipleResolving;
           releaseMultipleResolving();
-          if (!ownedResolving && multipleBusyRef.current) return;
-          const accepted = onDropMultipleRef.current(files);
-          if (accepted !== false && multipleRouteRef.current && !isMultipleRoute) {
-            navigateRef.current(multipleRouteRef.current);
+          if (!ownedResolving && latestRef.current.multipleBusy) return;
+          const accepted = latestRef.current.onDropMultiple(files);
+          if (accepted !== false && latestRef.current.multipleRoute && !isMultipleRoute) {
+            latestRef.current.navigate(latestRef.current.multipleRoute);
           }
         } else {
-          if (singleBusyRef.current) return;
-          onDropSingleRef.current?.(files[0]);
+          if (latest.singleBusy) return;
+          latest.onDropSingle?.(files[0]);
           if (
-            singleRouteRef.current &&
-            pathnameRef.current !== singleRouteRef.current &&
-            pathnameRef.current !== '/'
+            latest.singleRoute &&
+            latest.pathname !== latest.singleRoute &&
+            latest.pathname !== '/'
           ) {
-            navigateRef.current(singleRouteRef.current);
+            latest.navigate(latest.singleRoute);
           }
         }
       } catch (error) {
-        if (active) onErrorRef.current?.(String(error));
+        if (active) latestRef.current.onError?.(String(error));
       } finally {
         resolving = false;
         releaseMultipleResolving();
@@ -199,10 +202,9 @@ export const DropZone = ({
         setDragIntent(canDrop ? currentDragIntent : null);
         setDragging(canDrop);
       } else if (type === 'over') {
+        const latest = latestRef.current;
         const intent =
-          pathnameRef.current === multipleRouteRef.current
-            ? 'multiple'
-            : (currentDragIntent ?? 'single');
+          latest.pathname === latest.multipleRoute ? 'multiple' : (currentDragIntent ?? 'single');
         const canDrop = !isBusyForIntent(intent);
         setDragIntent(canDrop ? intent : null);
         setDragging(canDrop);
@@ -244,19 +246,17 @@ export const DropZone = ({
     <Box pos="relative" mih="100vh">
       {children}
       {enabled && dragging ? (
-        <Overlay fixed opacity={0.55} blur={2} zIndex={1000}>
-          <Center h="100%">
-            <Paper p="xl" withBorder>
-              <Stack align="center" gap="xs">
-                <IconFileUpload size={40} />
-                <Text fw={600} size="lg">
-                  {dragIntent === 'multiple' || pathname === multipleRoute
-                    ? t.dropFilesPrompt
-                    : t.dropFilePrompt}
-                </Text>
-              </Stack>
-            </Paper>
-          </Center>
+        <Overlay fixed center backgroundOpacity={0.55} blur={2} zIndex={1000}>
+          <Paper p="xl" withBorder>
+            <Stack align="center" gap="xs">
+              <IconFileUpload size={40} />
+              <Text fw={600} size="lg">
+                {dragIntent === 'multiple' || pathname === multipleRoute
+                  ? t.dropFilesPrompt
+                  : t.dropFilePrompt}
+              </Text>
+            </Stack>
+          </Paper>
         </Overlay>
       ) : null}
     </Box>

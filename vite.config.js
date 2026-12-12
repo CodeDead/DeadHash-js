@@ -12,14 +12,6 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(appVersion),
   },
-  resolve: {
-    alias: [
-      {
-        find: /^@tabler\/icons-react$/,
-        replacement: '@tabler/icons-react/dist/esm/icons/index.mjs',
-      },
-    ],
-  },
   server: {
     strictPort: true,
     watch: {
@@ -38,7 +30,7 @@ export default defineConfig({
             },
             {
               name: 'router',
-              test: /node_modules[\\/](react-router|@remix-run)[\\/]/,
+              test: /node_modules[\\/]react-router[\\/]/,
               priority: 20,
             },
             {

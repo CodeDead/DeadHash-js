@@ -1,7 +1,9 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useRef } from 'react';
 import { ActionIcon, Badge, Card, Group, Text, ThemeIcon, Tooltip } from '@mantine/core';
 import IconCheck from '@tabler/icons-react/icons/IconCheck';
 import IconCopy from '@tabler/icons-react/icons/IconCopy';
+import { useMountedRef } from '../hooks/useMountedRef';
+import { useTransientValue } from '../hooks/useTransientValue';
 import { useHashDisplay, useLocale } from '../state/settingsContext';
 import { copySelectionOrValue, copyTextToClipboard } from '../utils/clipboard';
 import { formatHash } from '../utils/format';
@@ -10,33 +12,16 @@ import { ContextMenuArea } from './ContextMenuArea';
 export const HashResultCard = memo(({ hashType, hash, isMatch, onError }) => {
   const { t } = useLocale();
   const { uppercaseHashes } = useHashDisplay();
-  const [copied, setCopied] = useState(false);
+  const [copiedFlag, triggerCopied] = useTransientValue(1500);
+  const copied = Boolean(copiedFlag);
   const hashTextRef = useRef(null);
-  const timerRef = useRef(null);
-  const mountedRef = useRef(true);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-      if (timerRef.current) clearTimeout(timerRef.current);
-    };
-  }, []);
+  const mountedRef = useMountedRef();
 
   const displayHash = formatHash(hash, uppercaseHashes);
 
-  const markCopied = () => {
-    if (!mountedRef.current) return;
-    setCopied(true);
-    if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => {
-      if (mountedRef.current) setCopied(false);
-    }, 1500);
-  };
-
   const handleCopyFull = () => {
     copyTextToClipboard(displayHash)
-      .then(markCopied)
+      .then(() => triggerCopied())
       .catch((error) => {
         if (mountedRef.current) onError?.(String(error));
       });
@@ -44,7 +29,7 @@ export const HashResultCard = memo(({ hashType, hash, isMatch, onError }) => {
 
   const handleCopyContext = () => {
     copySelectionOrValue(hashTextRef.current, displayHash)
-      .then(markCopied)
+      .then(() => triggerCopied())
       .catch((error) => {
         if (mountedRef.current) onError?.(String(error));
       });

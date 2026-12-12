@@ -16,9 +16,8 @@ import {
   isResolvingActive,
   loadInitialAlgorithms,
   mergeFilePaths,
-  parseFileOutcome,
   parseFilesOutcome,
-  parseTextOutcome,
+  parseSingleHashOutcome,
   removeFilePath,
   resolveRetryAlgorithms,
 } from '../src/state/hashState.js';
@@ -27,6 +26,7 @@ import {
   loadInitialSettings,
   shouldEnableDragDrop,
 } from '../src/state/settingsState.js';
+import { readStoredBoolean, readStoredString, writeStoredValue } from '../src/state/storage.js';
 
 const createMemoryStorage = (initial = {}) => {
   const map = new Map(Object.entries(initial));
@@ -38,14 +38,12 @@ const createMemoryStorage = (initial = {}) => {
   };
 };
 
-test('loadInitialSettings persists migrated legacy languageIndex and removes legacy key', () => {
-  const storage = createMemoryStorage({ languageIndex: '0', exportFormat: 'invalid' });
+test('loadInitialSettings falls back to defaults on invalid stored locale and export format', () => {
+  const storage = createMemoryStorage({ locale: 'invalid', exportFormat: 'invalid' });
   const settings = loadInitialSettings(storage);
 
-  assert.equal(settings.locale, 'de');
+  assert.equal(settings.locale, DEFAULT_SETTINGS.locale);
   assert.equal(settings.exportFormat, DEFAULT_SETTINGS.exportFormat);
-  assert.equal(storage.getItem('locale'), 'de');
-  assert.equal(storage.has('languageIndex'), false);
 });
 
 test('loadInitialSettings respects valid stored settings and falls back cleanly on defaults', () => {
@@ -84,13 +82,13 @@ test('hash calculation tracker enforces monotonic IDs and cancellation semantics
 });
 
 test('hash outcome parsers and initial algorithm loader handle completed and cancelled payloads', () => {
-  assert.deepEqual(parseFileOutcome({ status: 'cancelled' }), {
+  assert.deepEqual(parseSingleHashOutcome({ status: 'cancelled' }), {
     cancelled: true,
     hashes: null,
     stats: null,
   });
   assert.deepEqual(
-    parseFileOutcome({
+    parseSingleHashOutcome({
       status: 'completed',
       hashes: [{ type: 'MD5', hash: 'abc' }],
       totalBytes: 100,
@@ -102,27 +100,8 @@ test('hash outcome parsers and initial algorithm loader handle completed and can
       stats: { totalBytes: 100, elapsedMs: 12.5 },
     },
   );
-
-  assert.deepEqual(parseTextOutcome({ status: 'cancelled' }), {
-    cancelled: true,
-    hashes: null,
-    stats: null,
-  });
   assert.deepEqual(
-    parseTextOutcome({
-      status: 'completed',
-      hashes: [{ type: 'SHA-256', hash: 'def' }],
-      totalBytes: 5,
-      elapsedMs: 0.4,
-    }),
-    {
-      cancelled: false,
-      hashes: [{ type: 'SHA-256', hash: 'def' }],
-      stats: { totalBytes: 5, elapsedMs: 0.4 },
-    },
-  );
-  assert.deepEqual(
-    parseTextOutcome({ status: 'completed', hashes: [{ type: 'SHA-256', hash: 'def' }] }),
+    parseSingleHashOutcome({ status: 'completed', hashes: [{ type: 'SHA-256', hash: 'def' }] }),
     {
       cancelled: false,
       hashes: [{ type: 'SHA-256', hash: 'def' }],
@@ -219,8 +198,6 @@ test('parseFilesOutcome handles cancelled, completed, and mixed error batch payl
       stats: {
         totalBytes: 42,
         elapsedMs: 2.0,
-        completedCount: 1,
-        errorCount: 1,
       },
     },
   );
@@ -251,7 +228,7 @@ test('applyFilesPathsAddition preserves results on duplicate-only drops and rese
         stats: { totalBytes: 10, elapsedMs: 1.0 },
       },
     ],
-    stats: { totalBytes: 10, elapsedMs: 1.0, completedCount: 1, errorCount: 0 },
+    stats: { totalBytes: 10, elapsedMs: 1.0 },
     comparing: false,
     compareHash: '',
     loading: false,
@@ -293,7 +270,7 @@ test('applyFilesPathRemoval recalculates batch stats from remaining results', ()
         error: 'Permission denied',
       },
     ],
-    stats: { totalBytes: 350, elapsedMs: 7.5, completedCount: 2, errorCount: 1 },
+    stats: { totalBytes: 350, elapsedMs: 7.5 },
     comparing: false,
     compareHash: '',
     loading: false,
@@ -308,8 +285,6 @@ test('applyFilesPathRemoval recalculates batch stats from remaining results', ()
   assert.deepEqual(afterRemoveA.stats, {
     totalBytes: 250,
     elapsedMs: 5.0,
-    completedCount: 1,
-    errorCount: 1,
   });
 
   const afterRemoveAll = applyFilesPathRemoval(
@@ -320,10 +295,7 @@ test('applyFilesPathRemoval recalculates batch stats from remaining results', ()
   assert.equal(afterRemoveAll.stats, null);
   assert.equal(computeFilesBatchStats([]), null);
   assert.equal(
-    computeFilesBatchStats(
-      [{ status: 'error', path: '/err.bin', error: 'Permission denied' }],
-      4.2,
-    ),
+    computeFilesBatchStats([{ status: 'error', path: '/err.bin', error: 'Permission denied' }]),
     null,
   );
 });
@@ -396,4 +368,38 @@ test('resolving tracker reference-counts overlapping operations and clamps at ze
   assert.equal(isResolvingActive(tracker), false);
   assert.equal(endResolving(tracker), false);
   assert.equal(tracker.count, 0);
+});
+
+test('storage helpers fall back cleanly when localStorage getter or methods throw', () => {
+  const originalDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    get() {
+      throw new DOMException('Storage access denied', 'SecurityError');
+    },
+  });
+
+  try {
+    assert.equal(readStoredBoolean('autoUpdate', true), true);
+    assert.equal(readStoredString('locale', 'en'), 'en');
+    assert.doesNotThrow(() => writeStoredValue('locale', 'de'));
+  } finally {
+    if (originalDescriptor) {
+      Object.defineProperty(globalThis, 'localStorage', originalDescriptor);
+    } else {
+      delete globalThis.localStorage;
+    }
+  }
+
+  const throwingStorage = {
+    getItem() {
+      throw new Error('read failed');
+    },
+    setItem() {
+      throw new Error('quota exceeded');
+    },
+  };
+  assert.equal(readStoredBoolean('autoUpdate', false, throwingStorage), false);
+  assert.equal(readStoredString('locale', 'fr', throwingStorage), 'fr');
+  assert.doesNotThrow(() => writeStoredValue('locale', 'de', throwingStorage));
 });

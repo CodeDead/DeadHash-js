@@ -38,7 +38,7 @@ export const CRYPTO_ALGORITHM_GROUPS = [
   },
 ];
 
-export const CRYPTO_ALGORITHMS = CRYPTO_ALGORITHM_GROUPS.flatMap((group) => group.algorithms);
+const CRYPTO_ALGORITHMS = CRYPTO_ALGORITHM_GROUPS.flatMap((group) => group.algorithms);
 
 export const CRC_ALGORITHMS = [
   { key: 'crc1', label: 'CRC1', defaultEnabled: false },
@@ -58,4 +58,12 @@ export const ALL_ALGORITHMS = [...CRYPTO_ALGORITHMS, ...CRC_ALGORITHMS, ...NON_C
 
 export const DEFAULT_ALGORITHM_OPTIONS = Object.fromEntries(
   ALL_ALGORITHMS.map(({ key, defaultEnabled }) => [key, defaultEnabled]),
+);
+
+export const ALL_ALGORITHMS_ENABLED = Object.fromEntries(
+  ALL_ALGORITHMS.map(({ key }) => [key, true]),
+);
+
+export const ALL_ALGORITHMS_DISABLED = Object.fromEntries(
+  ALL_ALGORITHMS.map(({ key }) => [key, false]),
 );

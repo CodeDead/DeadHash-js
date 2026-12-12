@@ -1,22 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { checkForAppUpdates } from '../services/updater';
+import { useMountedRef } from './useMountedRef';
 
 export const useUpdateCheck = () => {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
   const loadingRef = useRef(false);
-  const mountedRef = useRef(true);
+  const mountedRef = useMountedRef();
   const controllerRef = useRef(null);
 
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
+  useEffect(
+    () => () => {
       controllerRef.current?.abort();
       controllerRef.current = null;
-    };
-  }, []);
+    },
+    [],
+  );
 
   const checkUpdates = useCallback(async () => {
     if (loadingRef.current) return;
@@ -44,7 +44,7 @@ export const useUpdateCheck = () => {
       loadingRef.current = false;
       if (mountedRef.current) setLoading(false);
     }
-  }, []);
+  }, [mountedRef]);
 
   const clearResult = useCallback(() => setResult(null), []);
   const clearError = useCallback(() => setError(null), []);

@@ -1,24 +1,15 @@
-import { memo, useEffect, useMemo, useRef } from 'react';
-import {
-  ActionIcon,
-  Button,
-  Card,
-  Checkbox,
-  Container,
-  Group,
-  Progress,
-  Stack,
-  Text,
-} from '@mantine/core';
+import { memo, useMemo } from 'react';
+import { ActionIcon, Button, Card, Container, Group, Progress, Stack, Text } from '@mantine/core';
 import IconFolderPlus from '@tabler/icons-react/icons/IconFolderPlus';
 import IconPlus from '@tabler/icons-react/icons/IconPlus';
 import IconX from '@tabler/icons-react/icons/IconX';
 import { AlertModal } from '../components/AlertModal';
 import { AlgorithmsPopover } from '../components/AlgorithmsPopover';
-import { CompareHashInput } from '../components/CompareHashInput';
+import { CompareHashSection } from '../components/CompareHashInput';
 import { ExportButton } from '../components/ExportButton';
 import { MultiFileHashTable } from '../components/MultiFileHashTable';
 import { PageHeader } from '../components/PageHeader';
+import { useDialogPicker } from '../hooks/useDialogPicker';
 import { useVirtualWindow } from '../hooks/useVirtualWindow';
 import { selectFolderDialog, selectMultipleFilesDialog } from '../services/tauri';
 import {
@@ -28,13 +19,10 @@ import {
   useHashFilesProgress,
 } from '../state/hashContext';
 import { useLocale } from '../state/settingsContext';
-import { formatBytes, getFileNameFromPath } from '../utils/format';
+import { clampProgressPercentage, formatBytes, getFileNameFromPath } from '../utils/format';
 
 const SELECTED_LIST_MAX_HEIGHT = 180;
 const SELECTED_ITEM_HEIGHT = 44;
-
-const clampDisplayPercentage = (raw) =>
-  raw >= 100 ? 100 : Math.min(99, Math.max(0, Math.floor(raw)));
 
 const SelectedFilesList = memo(({ paths, disabled, removeLabel, onRemove }) => {
   const { containerRef, handleScroll, startIndex, endIndex, topSpacerHeight, bottomSpacerHeight } =
@@ -101,9 +89,9 @@ SelectedFilesList.displayName = 'SelectedFilesList';
 const FilesHashProgress = ({ cancelling, onCancel, cancelLabel, progressCounterTemplate }) => {
   const progress = useHashFilesProgress();
   const rawOverallPercentage = progress?.overallPercentage ?? 0;
-  const displayOverallPercentage = clampDisplayPercentage(rawOverallPercentage);
+  const displayOverallPercentage = clampProgressPercentage(rawOverallPercentage);
   const rawFilePercentage = progress?.filePercentage ?? 0;
-  const displayFilePercentage = clampDisplayPercentage(rawFilePercentage);
+  const displayFilePercentage = clampProgressPercentage(rawFilePercentage);
   const totalFiles = progress?.totalFiles ?? 0;
   const currentFileNumber =
     totalFiles > 0 ? Math.min(totalFiles, (progress?.currentIndex ?? 0) + 1) : 0;
@@ -158,7 +146,7 @@ const FilesHashProgress = ({ cancelling, onCancel, cancelLabel, progressCounterT
 const FilesHashPage = () => {
   const { t } = useLocale();
   const { hasEnabledAlgorithms } = useHashAlgorithms();
-  const { files, runFilesCalculation } = useHashFiles();
+  const files = useHashFiles();
   const {
     addFilesPaths,
     addFilesFromFolders,
@@ -168,56 +156,24 @@ const FilesHashPage = () => {
     setFilesCompareHash,
     setFilesError,
     clearFiles,
+    runFilesCalculation,
     cancelFilesCalculation,
   } = useHashActions();
 
   const isBusy = files.loading || Boolean(files.retryingPath);
   const resolvingFolder = files.resolving;
   const controlsDisabled = isBusy || resolvingFolder;
-  const selectingRef = useRef(false);
-  const controlsDisabledRef = useRef(controlsDisabled);
-  const mountedRef = useRef(true);
+  const runPicker = useDialogPicker({ disabled: controlsDisabled, onError: setFilesError });
 
-  useEffect(() => {
-    controlsDisabledRef.current = controlsDisabled;
-  }, [controlsDisabled]);
+  const handleAddFiles = () =>
+    runPicker(selectMultipleFilesDialog, (selected) => {
+      if (selected.length > 0) addFilesPaths(selected);
+    });
 
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
-  const handleAddFiles = async () => {
-    if (controlsDisabled || selectingRef.current) return;
-    selectingRef.current = true;
-    try {
-      const selected = await selectMultipleFilesDialog();
-      if (selected.length > 0 && mountedRef.current && !controlsDisabledRef.current) {
-        addFilesPaths(selected);
-      }
-    } catch (error) {
-      if (mountedRef.current) setFilesError(String(error));
-    } finally {
-      selectingRef.current = false;
-    }
-  };
-
-  const handleAddFolder = async () => {
-    if (controlsDisabled || selectingRef.current) return;
-    selectingRef.current = true;
-    try {
-      const folders = await selectFolderDialog();
-      if (folders.length > 0 && mountedRef.current && !controlsDisabledRef.current) {
-        await addFilesFromFolders(folders);
-      }
-    } catch (error) {
-      if (mountedRef.current) setFilesError(String(error));
-    } finally {
-      selectingRef.current = false;
-    }
-  };
+  const handleAddFolder = () =>
+    runPicker(selectFolderDialog, async (folders) => {
+      if (folders.length > 0) await addFilesFromFolders(folders);
+    });
 
   const exportEntries = useMemo(
     () =>
@@ -284,19 +240,13 @@ const FilesHashPage = () => {
                 onRemove={removeFilesPath}
               />
 
-              <Checkbox
-                checked={files.comparing}
-                onChange={(e) => setFilesComparing(e.currentTarget.checked)}
-                label={t.compare}
+              <CompareHashSection
+                comparing={files.comparing}
+                onToggleComparing={setFilesComparing}
+                value={files.compareHash}
+                onChange={setFilesCompareHash}
+                onError={setFilesError}
               />
-
-              {files.comparing ? (
-                <CompareHashInput
-                  value={files.compareHash}
-                  onChange={setFilesCompareHash}
-                  onError={setFilesError}
-                />
-              ) : null}
             </Stack>
           </Card>
 

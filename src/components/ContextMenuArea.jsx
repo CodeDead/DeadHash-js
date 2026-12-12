@@ -1,14 +1,58 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Box, Menu, Portal } from '@mantine/core';
 import IconClipboard from '@tabler/icons-react/icons/IconClipboard';
 import IconCopy from '@tabler/icons-react/icons/IconCopy';
 import { useLocale } from '../state/settingsContext';
 import { canReadClipboard } from '../utils/clipboard';
+import { getContextMenuPosition, isContextMenuTargetFocused } from '../utils/contextMenu';
 
 const isEditableElement = (target) => {
   if (!target || typeof target !== 'object') return false;
   const tagName = String(target.tagName ?? '').toUpperCase();
   return tagName === 'INPUT' || tagName === 'TEXTAREA' || Boolean(target.isContentEditable);
+};
+
+export const FloatingContextMenu = ({ position, onClose, children }) => {
+  const isOpen = Boolean(position);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+
+    window.addEventListener('click', onClose);
+    window.addEventListener('contextmenu', onClose, true);
+    window.addEventListener('scroll', onClose, true);
+    window.addEventListener('resize', onClose);
+    window.addEventListener('blur', onClose);
+    return () => {
+      window.removeEventListener('click', onClose);
+      window.removeEventListener('contextmenu', onClose, true);
+      window.removeEventListener('scroll', onClose, true);
+      window.removeEventListener('resize', onClose);
+      window.removeEventListener('blur', onClose);
+    };
+  }, [isOpen, onClose]);
+
+  if (!position) return null;
+
+  return (
+    <Portal>
+      <Box pos="fixed" top={position.y} left={position.x} style={{ pointerEvents: 'none' }}>
+        <Menu
+          key={position.id}
+          opened
+          position="bottom-start"
+          onClose={onClose}
+          shadow="md"
+          width={160}
+        >
+          <Menu.Target>
+            <Box w={1} h={1} />
+          </Menu.Target>
+          <Menu.Dropdown style={{ pointerEvents: 'auto' }}>{children}</Menu.Dropdown>
+        </Menu>
+      </Box>
+    </Portal>
+  );
 };
 
 export const ContextMenuArea = ({ children, onCopy, onPaste, disabled = false }) => {
@@ -17,23 +61,12 @@ export const ContextMenuArea = ({ children, onCopy, onPaste, disabled = false })
   const openIdRef = useRef(0);
   const pasteSupported = Boolean(onPaste) && canReadClipboard();
   const hasActions = !disabled && Boolean(onCopy || pasteSupported);
-  const isOpen = hasActions && Boolean(menuPos);
+  if (!hasActions && menuPos) {
+    setMenuPos(null);
+  }
+  const activeMenuPos = hasActions ? menuPos : null;
 
-  useEffect(() => {
-    if (!isOpen) return undefined;
-
-    const close = () => setMenuPos(null);
-    window.addEventListener('click', close);
-    window.addEventListener('contextmenu', close, true);
-    window.addEventListener('scroll', close, true);
-    window.addEventListener('blur', close);
-    return () => {
-      window.removeEventListener('click', close);
-      window.removeEventListener('contextmenu', close, true);
-      window.removeEventListener('scroll', close, true);
-      window.removeEventListener('blur', close);
-    };
-  }, [isOpen]);
+  const closeMenu = useCallback(() => setMenuPos(null), []);
 
   const handleContextMenu = (event) => {
     if (!hasActions) return;
@@ -43,15 +76,10 @@ export const ContextMenuArea = ({ children, onCopy, onPaste, disabled = false })
     event.preventDefault();
     openIdRef.current += 1;
 
-    let x = event.clientX;
-    let y = event.clientY;
-    if (x === 0 && y === 0 && typeof event.currentTarget?.getBoundingClientRect === 'function') {
-      const rect = event.currentTarget.getBoundingClientRect();
-      x = Math.round(rect.left + Math.min(rect.width / 2, 24));
-      y = Math.round(rect.top + Math.min(rect.height / 2, 24));
-    }
+    const { x, y } = getContextMenuPosition(event);
+    const targetWasFocused = isContextMenuTargetFocused(event.currentTarget);
 
-    setMenuPos({ x, y, id: openIdRef.current });
+    setMenuPos({ x, y, id: openIdRef.current, targetWasFocused });
   };
 
   const preventFocusSteal = (event) => {
@@ -63,50 +91,32 @@ export const ContextMenuArea = ({ children, onCopy, onPaste, disabled = false })
       <Box w="100%" onContextMenu={handleContextMenu}>
         {children}
       </Box>
-      {isOpen ? (
-        <Portal>
-          <Box pos="fixed" top={menuPos.y} left={menuPos.x} style={{ pointerEvents: 'none' }}>
-            <Menu
-              key={menuPos.id}
-              opened
-              position="bottom-start"
-              onClose={() => setMenuPos(null)}
-              shadow="md"
-              width={160}
-            >
-              <Menu.Target>
-                <Box w={1} h={1} />
-              </Menu.Target>
-              <Menu.Dropdown style={{ pointerEvents: 'auto' }}>
-                {onCopy ? (
-                  <Menu.Item
-                    leftSection={<IconCopy size={16} />}
-                    onMouseDown={preventFocusSteal}
-                    onClick={() => {
-                      onCopy();
-                      setMenuPos(null);
-                    }}
-                  >
-                    {t.copy}
-                  </Menu.Item>
-                ) : null}
-                {pasteSupported ? (
-                  <Menu.Item
-                    leftSection={<IconClipboard size={16} />}
-                    onMouseDown={preventFocusSteal}
-                    onClick={() => {
-                      onPaste();
-                      setMenuPos(null);
-                    }}
-                  >
-                    {t.paste}
-                  </Menu.Item>
-                ) : null}
-              </Menu.Dropdown>
-            </Menu>
-          </Box>
-        </Portal>
-      ) : null}
+      <FloatingContextMenu position={activeMenuPos} onClose={closeMenu}>
+        {onCopy ? (
+          <Menu.Item
+            leftSection={<IconCopy size={16} />}
+            onMouseDown={preventFocusSteal}
+            onClick={() => {
+              onCopy();
+              closeMenu();
+            }}
+          >
+            {t.copy}
+          </Menu.Item>
+        ) : null}
+        {pasteSupported ? (
+          <Menu.Item
+            leftSection={<IconClipboard size={16} />}
+            onMouseDown={preventFocusSteal}
+            onClick={() => {
+              onPaste({ wasFocused: Boolean(activeMenuPos?.targetWasFocused) });
+              closeMenu();
+            }}
+          >
+            {t.paste}
+          </Menu.Item>
+        ) : null}
+      </FloatingContextMenu>
     </>
   );
 };

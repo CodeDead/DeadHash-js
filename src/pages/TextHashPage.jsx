@@ -1,73 +1,37 @@
-import { useEffect, useRef } from 'react';
-import {
-  Button,
-  Card,
-  Checkbox,
-  Container,
-  Group,
-  Loader,
-  Stack,
-  Text,
-  Textarea,
-} from '@mantine/core';
+import { useRef } from 'react';
+import { Button, Card, Container, Group, Loader, Stack, Text, Textarea } from '@mantine/core';
 import { AlertModal } from '../components/AlertModal';
 import { AlgorithmsPopover } from '../components/AlgorithmsPopover';
-import { CompareHashInput } from '../components/CompareHashInput';
+import { CompareHashSection } from '../components/CompareHashInput';
 import { ContextMenuArea } from '../components/ContextMenuArea';
 import { ExportButton } from '../components/ExportButton';
 import { HashResultList } from '../components/HashResultList';
 import { PageHeader } from '../components/PageHeader';
+import { useEditableClipboard } from '../hooks/useEditableClipboard';
 import { useHashActions, useHashAlgorithms, useHashText } from '../state/hashContext';
 import { useLocale } from '../state/settingsContext';
-import { copyFromInputOrValue, mergePastedText, readClipboardText } from '../utils/clipboard';
 
 const TextHashPage = () => {
   const { t } = useLocale();
   const { hasEnabledAlgorithms } = useHashAlgorithms();
-  const { text, runTextCalculation } = useHashText();
+  const text = useHashText();
   const {
     setTextInput,
     setTextComparing,
     setTextCompareHash,
     setTextError,
     clearText,
+    runTextCalculation,
     cancelTextCalculation,
   } = useHashActions();
   const textareaRef = useRef(null);
-  const loadingRef = useRef(text.loading);
-  const mountedRef = useRef(true);
-
-  useEffect(() => {
-    loadingRef.current = text.loading;
-  }, [text.loading]);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
-  const handleCopyText = () => {
-    copyFromInputOrValue(textareaRef.current, textareaRef.current?.value ?? text.input).catch(
-      (error) => {
-        if (mountedRef.current) setTextError(String(error));
-      },
-    );
-  };
-
-  const handlePasteText = () => {
-    if (loadingRef.current) return;
-    readClipboardText()
-      .then((clipboardText) => {
-        if (!mountedRef.current || loadingRef.current) return;
-        const currentValue = textareaRef.current?.value ?? text.input;
-        setTextInput(mergePastedText(textareaRef.current, currentValue, clipboardText));
-      })
-      .catch((error) => {
-        if (mountedRef.current) setTextError(String(error));
-      });
-  };
+  const clipboardMenuProps = useEditableClipboard({
+    inputRef: textareaRef,
+    value: text.input,
+    onChange: setTextInput,
+    onError: setTextError,
+    disabled: text.loading,
+  });
 
   const canClear = Boolean(
     text.input || text.hashes?.length > 0 || (text.comparing && text.compareHash),
@@ -87,10 +51,7 @@ const TextHashPage = () => {
         <Stack gap="md">
           <Card withBorder>
             <Stack gap="md">
-              <ContextMenuArea
-                onCopy={text.input ? handleCopyText : undefined}
-                onPaste={text.loading ? undefined : handlePasteText}
-              >
+              <ContextMenuArea {...clipboardMenuProps}>
                 <Textarea
                   ref={textareaRef}
                   aria-label={t.yourTextHere}
@@ -104,19 +65,13 @@ const TextHashPage = () => {
                 />
               </ContextMenuArea>
 
-              <Checkbox
-                checked={text.comparing}
-                onChange={(e) => setTextComparing(e.currentTarget.checked)}
-                label={t.compare}
+              <CompareHashSection
+                comparing={text.comparing}
+                onToggleComparing={setTextComparing}
+                value={text.compareHash}
+                onChange={setTextCompareHash}
+                onError={setTextError}
               />
-
-              {text.comparing ? (
-                <CompareHashInput
-                  value={text.compareHash}
-                  onChange={setTextCompareHash}
-                  onError={setTextError}
-                />
-              ) : null}
             </Stack>
           </Card>
 

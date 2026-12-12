@@ -20,6 +20,7 @@
     <ul>
       <li>Supports SHA-224, SHA-256, SHA-384, SHA-512, SHA3-256, SHA3-512, BLAKE2b-512, BLAKE2s-256, BLAKE3, MD4, MD5, SHA-1, RIPEMD-160, CRC1, CRC8, CRC16, CRC24, CRC32, XXH32, XXH3-64, and XXH3-128</li>
       <li>Multi-core streaming file hashing with live progress, cancellation, and throughput statistics</li>
+      <li>Multi-file and recursive folder batch hashing in a virtualized table with search, filtering, sorting, duplicate detection, and per-file retry</li>
       <li>Case-insensitive hash comparison with match and mismatch indicators</li>
       <li>Atomic export of calculated hashes to CSV, JSON, HTML, and plain text</li>
       <li>One-click VirusTotal lookup for calculated file hashes</li>

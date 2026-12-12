@@ -1,12 +1,6 @@
-import { DEFAULT_LOCALE, isValidLocale, migrateLegacyLocaleIndex } from '../i18n/index.js';
-import {
-  readStoredBoolean,
-  readStoredString,
-  removeStoredValue,
-  writeStoredValue,
-} from './storage.js';
-
-export const VALID_EXPORT_FORMATS = new Set(['csv', 'json', 'html', 'txt']);
+import { VALID_EXPORT_FORMATS } from '../constants/exportFormats.js';
+import { DEFAULT_LOCALE, isValidLocale } from '../i18n/index.js';
+import { readStoredBoolean, readStoredString } from './storage.js';
 
 export const DEFAULT_SETTINGS = {
   locale: DEFAULT_LOCALE,
@@ -19,22 +13,12 @@ export const DEFAULT_SETTINGS = {
   exportFormat: 'csv',
 };
 
-export const loadInitialLocale = (storage) => {
+const loadInitialLocale = (storage) => {
   const storedLocale = readStoredString('locale', '', storage);
-  if (isValidLocale(storedLocale)) return storedLocale;
-
-  const legacyIndex = readStoredString('languageIndex', '', storage);
-  if (legacyIndex !== '') {
-    const migrated = migrateLegacyLocaleIndex(legacyIndex);
-    writeStoredValue('locale', migrated, storage);
-    removeStoredValue('languageIndex', storage);
-    return migrated;
-  }
-
-  return DEFAULT_SETTINGS.locale;
+  return isValidLocale(storedLocale) ? storedLocale : DEFAULT_SETTINGS.locale;
 };
 
-export const loadInitialExportFormat = (storage) => {
+const loadInitialExportFormat = (storage) => {
   const stored = readStoredString('exportFormat', DEFAULT_SETTINGS.exportFormat, storage);
   return VALID_EXPORT_FORMATS.has(stored) ? stored : DEFAULT_SETTINGS.exportFormat;
 };

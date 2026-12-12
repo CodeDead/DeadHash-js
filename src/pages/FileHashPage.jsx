@@ -1,22 +1,12 @@
-import { useEffect, useRef } from 'react';
-import {
-  Button,
-  Card,
-  Checkbox,
-  Container,
-  Group,
-  Progress,
-  Stack,
-  Text,
-  TextInput,
-} from '@mantine/core';
+import { Button, Card, Container, Group, Progress, Stack, Text, TextInput } from '@mantine/core';
 import { AlertModal } from '../components/AlertModal';
 import { AlgorithmsPopover } from '../components/AlgorithmsPopover';
-import { CompareHashInput } from '../components/CompareHashInput';
+import { CompareHashSection } from '../components/CompareHashInput';
 import { ExportButton } from '../components/ExportButton';
 import { HashResultList } from '../components/HashResultList';
 import { PageHeader } from '../components/PageHeader';
 import { VirusTotalButton } from '../components/VirusTotalButton';
+import { useDialogPicker } from '../hooks/useDialogPicker';
 import { selectFileDialog } from '../services/tauri';
 import {
   useHashActions,
@@ -25,13 +15,12 @@ import {
   useHashFileProgress,
 } from '../state/hashContext';
 import { useLocale } from '../state/settingsContext';
-import { formatBytes } from '../utils/format';
+import { clampProgressPercentage, formatBytes } from '../utils/format';
 
 const FileHashProgress = ({ cancelling, onCancel, cancelLabel }) => {
   const progress = useHashFileProgress();
   const rawPercentage = progress?.percentage ?? 0;
-  const displayPercentage =
-    rawPercentage >= 100 ? 100 : Math.min(99, Math.max(0, Math.floor(rawPercentage)));
+  const displayPercentage = clampProgressPercentage(rawPercentage);
 
   return (
     <Group align="center" gap="md" wrap="nowrap">
@@ -56,45 +45,23 @@ const FileHashProgress = ({ cancelling, onCancel, cancelLabel }) => {
 const FileHashPage = () => {
   const { t } = useLocale();
   const { hasEnabledAlgorithms } = useHashAlgorithms();
-  const { file, runFileCalculation } = useHashFile();
+  const file = useHashFile();
   const {
     setFilePath,
     setFileComparing,
     setFileCompareHash,
     setFileError,
     clearFile,
+    runFileCalculation,
     cancelFileCalculation,
   } = useHashActions();
 
-  const selectingRef = useRef(false);
-  const loadingRef = useRef(file.loading);
-  const mountedRef = useRef(true);
+  const runPicker = useDialogPicker({ disabled: file.loading, onError: setFileError });
 
-  useEffect(() => {
-    loadingRef.current = file.loading;
-  }, [file.loading]);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
-  const handleSelectFile = async () => {
-    if (file.loading || selectingRef.current) return;
-    selectingRef.current = true;
-    try {
-      const selected = await selectFileDialog();
-      if (selected && mountedRef.current && !loadingRef.current) {
-        setFilePath(selected);
-      }
-    } catch (error) {
-      if (mountedRef.current) setFileError(String(error));
-    } finally {
-      selectingRef.current = false;
-    }
-  };
+  const handleSelectFile = () =>
+    runPicker(selectFileDialog, (selected) => {
+      if (selected) setFilePath(selected);
+    });
 
   const canClear = Boolean(
     file.path || file.hashes?.length > 0 || (file.comparing && file.compareHash),
@@ -130,19 +97,13 @@ const FileHashPage = () => {
                 </Button>
               </Group>
 
-              <Checkbox
-                checked={file.comparing}
-                onChange={(e) => setFileComparing(e.currentTarget.checked)}
-                label={t.compare}
+              <CompareHashSection
+                comparing={file.comparing}
+                onToggleComparing={setFileComparing}
+                value={file.compareHash}
+                onChange={setFileCompareHash}
+                onError={setFileError}
               />
-
-              {file.comparing ? (
-                <CompareHashInput
-                  value={file.compareHash}
-                  onChange={setFileCompareHash}
-                  onError={setFileError}
-                />
-              ) : null}
             </Stack>
           </Card>
 

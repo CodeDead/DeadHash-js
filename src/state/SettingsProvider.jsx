@@ -1,17 +1,20 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { getMessages, isValidLocale, loadMessages } from '../i18n';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { VALID_EXPORT_FORMATS } from '../constants/exportFormats';
+import { getLoadedMessages, getMessages, isValidLocale, loadMessages } from '../i18n';
 import { isFlatpak } from '../services/tauri';
 import {
   HashDisplayContext,
+  LayoutSettingsContext,
   LocaleContext,
+  RuntimeSettingsContext,
   SettingsActionsContext,
-  SettingsContext,
 } from './settingsContext';
-import { DEFAULT_SETTINGS, VALID_EXPORT_FORMATS, loadInitialSettings } from './settingsState';
-import { removeStoredValue, writeStoredValue } from './storage';
+import { DEFAULT_SETTINGS, loadInitialSettings } from './settingsState';
+import { writeStoredValue } from './storage';
 
 export const SettingsProvider = ({ children }) => {
   const [settings, setSettings] = useState(() => loadInitialSettings());
+  const settingsRef = useRef(settings);
   const [flatpakState, setFlatpakState] = useState({ resolved: false, value: false });
   const [loadedLocale, setLoadedLocale] = useState(() => ({
     code: settings.locale,
@@ -19,14 +22,14 @@ export const SettingsProvider = ({ children }) => {
   }));
 
   useEffect(() => {
+    settingsRef.current = settings;
+  }, [settings]);
+
+  useEffect(() => {
     let active = true;
-    isFlatpak()
-      .then((value) => {
-        if (active) setFlatpakState({ resolved: true, value: Boolean(value) });
-      })
-      .catch(() => {
-        if (active) setFlatpakState({ resolved: true, value: false });
-      });
+    isFlatpak().then((value) => {
+      if (active) setFlatpakState({ resolved: true, value });
+    });
 
     return () => {
       active = false;
@@ -39,16 +42,19 @@ export const SettingsProvider = ({ children }) => {
 
   useEffect(() => {
     let active = true;
+    const applyLoadedMessages = (messages) => {
+      if (!active) return;
+      setLoadedLocale((prev) =>
+        prev.code === settings.locale && prev.messages === messages
+          ? prev
+          : { code: settings.locale, messages },
+      );
+    };
+
     loadMessages(settings.locale)
-      .then((messages) => {
-        if (active) {
-          setLoadedLocale({ code: settings.locale, messages });
-        }
-      })
+      .then(applyLoadedMessages)
       .catch(() => {
-        if (active) {
-          setLoadedLocale({ code: settings.locale, messages: getMessages(settings.locale) });
-        }
+        applyLoadedMessages(getMessages(settings.locale));
       });
 
     return () => {
@@ -57,9 +63,16 @@ export const SettingsProvider = ({ children }) => {
   }, [settings.locale]);
 
   const updateSetting = useCallback((key, value) => {
+    if (settingsRef.current[key] === value) return;
+    settingsRef.current = { ...settingsRef.current, [key]: value };
     writeStoredValue(key, value);
     setSettings((prev) => (prev[key] === value ? prev : { ...prev, [key]: value }));
   }, []);
+
+  const updateBooleanSetting = useCallback(
+    (key, enabled) => updateSetting(key, Boolean(enabled)),
+    [updateSetting],
+  );
 
   const setLocale = useCallback(
     (locale) => {
@@ -69,33 +82,33 @@ export const SettingsProvider = ({ children }) => {
   );
 
   const setAutoUpdate = useCallback(
-    (enabled) => updateSetting('autoUpdate', enabled),
-    [updateSetting],
+    (enabled) => updateBooleanSetting('autoUpdate', enabled),
+    [updateBooleanSetting],
   );
 
   const setCanDragDrop = useCallback(
-    (enabled) => updateSetting('canDragDrop', enabled),
-    [updateSetting],
+    (enabled) => updateBooleanSetting('canDragDrop', enabled),
+    [updateBooleanSetting],
   );
 
   const setShowHeaderThemeButton = useCallback(
-    (enabled) => updateSetting('showHeaderThemeButton', enabled),
-    [updateSetting],
+    (enabled) => updateBooleanSetting('showHeaderThemeButton', enabled),
+    [updateBooleanSetting],
   );
 
   const setShowHeaderLanguageButton = useCallback(
-    (enabled) => updateSetting('showHeaderLanguageButton', enabled),
-    [updateSetting],
+    (enabled) => updateBooleanSetting('showHeaderLanguageButton', enabled),
+    [updateBooleanSetting],
   );
 
   const setShowPageHeaders = useCallback(
-    (enabled) => updateSetting('showPageHeaders', enabled),
-    [updateSetting],
+    (enabled) => updateBooleanSetting('showPageHeaders', enabled),
+    [updateBooleanSetting],
   );
 
   const setUppercaseHashes = useCallback(
-    (enabled) => updateSetting('uppercaseHashes', enabled),
-    [updateSetting],
+    (enabled) => updateBooleanSetting('uppercaseHashes', enabled),
+    [updateBooleanSetting],
   );
 
   const setExportFormat = useCallback(
@@ -106,18 +119,18 @@ export const SettingsProvider = ({ children }) => {
   );
 
   const resetSettings = useCallback(() => {
-    Object.entries(DEFAULT_SETTINGS).forEach(([key, value]) => {
+    const nextSettings = { ...DEFAULT_SETTINGS };
+    settingsRef.current = nextSettings;
+    Object.entries(nextSettings).forEach(([key, value]) => {
       writeStoredValue(key, value);
     });
-    removeStoredValue('languageIndex');
-    setSettings({ ...DEFAULT_SETTINGS });
+    setSettings(nextSettings);
   }, []);
 
-  const t = useMemo(
-    () =>
-      loadedLocale.code === settings.locale ? loadedLocale.messages : getMessages(settings.locale),
-    [loadedLocale, settings.locale],
-  );
+  const t = useMemo(() => {
+    if (loadedLocale.code === settings.locale) return loadedLocale.messages;
+    return getLoadedMessages(settings.locale) ?? loadedLocale.messages;
+  }, [loadedLocale, settings.locale]);
 
   const actionsValue = useMemo(
     () => ({
@@ -155,26 +168,39 @@ export const SettingsProvider = ({ children }) => {
   const hashDisplayValue = useMemo(
     () => ({
       uppercaseHashes: settings.uppercaseHashes,
+      exportFormat: settings.exportFormat,
     }),
-    [settings.uppercaseHashes],
+    [settings.uppercaseHashes, settings.exportFormat],
   );
 
-  const value = useMemo(
+  const layoutSettingsValue = useMemo(
     () => ({
-      ...settings,
+      showHeaderThemeButton: settings.showHeaderThemeButton,
+      showHeaderLanguageButton: settings.showHeaderLanguageButton,
+      showPageHeaders: settings.showPageHeaders,
+    }),
+    [settings.showHeaderThemeButton, settings.showHeaderLanguageButton, settings.showPageHeaders],
+  );
+
+  const runtimeSettingsValue = useMemo(
+    () => ({
+      autoUpdate: settings.autoUpdate,
+      canDragDrop: settings.canDragDrop,
       isFlatpak: flatpakState.value,
       isFlatpakResolved: flatpakState.resolved,
-      t,
-      ...actionsValue,
     }),
-    [settings, flatpakState, t, actionsValue],
+    [settings.autoUpdate, settings.canDragDrop, flatpakState],
   );
 
   return (
     <SettingsActionsContext.Provider value={actionsValue}>
       <LocaleContext.Provider value={localeValue}>
         <HashDisplayContext.Provider value={hashDisplayValue}>
-          <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>
+          <LayoutSettingsContext.Provider value={layoutSettingsValue}>
+            <RuntimeSettingsContext.Provider value={runtimeSettingsValue}>
+              {children}
+            </RuntimeSettingsContext.Provider>
+          </LayoutSettingsContext.Provider>
         </HashDisplayContext.Provider>
       </LocaleContext.Provider>
     </SettingsActionsContext.Provider>

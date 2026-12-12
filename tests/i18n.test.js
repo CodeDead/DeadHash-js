@@ -3,11 +3,30 @@ import test from 'node:test';
 import {
   DEFAULT_LOCALE,
   LANGUAGES,
+  getLoadedMessages,
   getMessages,
   isValidLocale,
   loadMessages,
-  migrateLegacyLocaleIndex,
 } from '../src/i18n/index.js';
+
+test('locale validation, fallback, and lazy loading work', async () => {
+  assert.equal(isValidLocale('en'), true);
+  assert.equal(isValidLocale('xx'), false);
+  assert.equal(isValidLocale('constructor'), false);
+  assert.equal(getLoadedMessages('en'), getMessages(DEFAULT_LOCALE));
+  assert.equal(getLoadedMessages('de'), null);
+  assert.equal(getLoadedMessages('xx'), null);
+  assert.equal(getLoadedMessages('constructor'), null);
+  assert.equal(getLoadedMessages('toString'), null);
+  assert.equal(getMessages('xx'), getMessages(DEFAULT_LOCALE));
+  assert.equal(getMessages('constructor'), getMessages(DEFAULT_LOCALE));
+  assert.equal(getMessages('toString'), getMessages(DEFAULT_LOCALE));
+  assert.equal(await loadMessages('xx'), getMessages(DEFAULT_LOCALE));
+  assert.equal(await loadMessages('constructor'), getMessages(DEFAULT_LOCALE));
+
+  const de = await loadMessages('de');
+  assert.equal(getLoadedMessages('de'), de);
+});
 
 test('all locales share identical keys and placeholder tokens with English', async () => {
   const en = await loadMessages('en');
@@ -27,13 +46,4 @@ test('all locales share identical keys and placeholder tokens with English', asy
       );
     }
   }
-});
-
-test('locale validation, fallback, lazy loading, and legacy migration work', async () => {
-  assert.equal(isValidLocale('en'), true);
-  assert.equal(isValidLocale('xx'), false);
-  assert.equal(getMessages('xx'), getMessages(DEFAULT_LOCALE));
-  assert.equal(await loadMessages('xx'), getMessages(DEFAULT_LOCALE));
-  assert.equal(migrateLegacyLocaleIndex('1'), 'en');
-  assert.equal(migrateLegacyLocaleIndex('999'), DEFAULT_LOCALE);
 });

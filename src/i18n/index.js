@@ -22,11 +22,14 @@ const IN_FLIGHT_LOADS = new Map();
 
 export const isValidLocale = (code) => Object.hasOwn(LANGUAGE_BY_CODE, code);
 
-export const getMessages = (code) => LOADED_MESSAGES[code] ?? LOADED_MESSAGES[DEFAULT_LOCALE];
+export const getLoadedMessages = (code) =>
+  Object.hasOwn(LOADED_MESSAGES, code) ? LOADED_MESSAGES[code] : null;
+
+export const getMessages = (code) => getLoadedMessages(code) ?? LOADED_MESSAGES[DEFAULT_LOCALE];
 
 export const loadMessages = async (code) => {
   const targetCode = isValidLocale(code) ? code : DEFAULT_LOCALE;
-  if (LOADED_MESSAGES[targetCode]) {
+  if (Object.hasOwn(LOADED_MESSAGES, targetCode)) {
     return LOADED_MESSAGES[targetCode];
   }
 
@@ -48,12 +51,4 @@ export const loadMessages = async (code) => {
   }
 
   return pending;
-};
-
-export const migrateLegacyLocaleIndex = (indexStr) => {
-  const index = parseInt(indexStr, 10);
-  if (Number.isInteger(index) && index >= 0 && index < LANGUAGES.length) {
-    return LANGUAGES[index].code;
-  }
-  return DEFAULT_LOCALE;
 };

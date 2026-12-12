@@ -4,7 +4,6 @@ import {
   Button,
   Checkbox,
   Divider,
-  Group,
   Popover,
   ScrollArea,
   SimpleGrid,
@@ -16,19 +15,16 @@ import {
   ALL_ALGORITHMS,
   CRC_ALGORITHMS,
   CRYPTO_ALGORITHM_GROUPS,
-  DEFAULT_ALGORITHM_OPTIONS,
   NON_CRYPTO_ALGORITHMS,
 } from '../constants/algorithms';
 import { useHashActions, useHashAlgorithms } from '../state/hashContext';
 import { useLocale } from '../state/settingsContext';
-
-const ALL_ENABLED_MAP = Object.fromEntries(ALL_ALGORITHMS.map(({ key }) => [key, true]));
-const NONE_ENABLED_MAP = Object.fromEntries(ALL_ALGORITHMS.map(({ key }) => [key, false]));
+import { AlgorithmPresetButtons } from './AlgorithmPresetButtons';
 
 export const AlgorithmsPopover = ({ disabled = false }) => {
   const { t } = useLocale();
   const { algorithms } = useHashAlgorithms();
-  const { setAlgorithmEnabled, setAlgorithmsBulk } = useHashActions();
+  const { setAlgorithmEnabled } = useHashActions();
   const [opened, setOpened] = useState(false);
 
   if (disabled && opened) {
@@ -91,31 +87,7 @@ export const AlgorithmsPopover = ({ disabled = false }) => {
       </Popover.Target>
       <Popover.Dropdown p="sm">
         <Stack gap="xs">
-          <Group gap={6} justify="space-between">
-            <Button
-              size="compact-xs"
-              variant="light"
-              onClick={() => setAlgorithmsBulk(ALL_ENABLED_MAP)}
-            >
-              {t.selectAll}
-            </Button>
-            <Button
-              size="compact-xs"
-              variant="light"
-              color="gray"
-              onClick={() => setAlgorithmsBulk(NONE_ENABLED_MAP)}
-            >
-              {t.deselectAll}
-            </Button>
-            <Button
-              size="compact-xs"
-              variant="light"
-              color="teal"
-              onClick={() => setAlgorithmsBulk(DEFAULT_ALGORITHM_OPTIONS)}
-            >
-              {t.recommended}
-            </Button>
-          </Group>
+          <AlgorithmPresetButtons gap={6} justify="space-between" />
 
           <Divider />
 

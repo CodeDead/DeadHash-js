@@ -56,7 +56,11 @@ const comparePrerelease = (currPre, nextPre) => {
 
     const aNum = /^\d+$/.test(a);
     const bNum = /^\d+$/.test(b);
-    if (aNum && bNum) return Number(b) - Number(a);
+    if (aNum && bNum) {
+      const diff = Number(b) - Number(a);
+      if (diff !== 0) return diff;
+      continue;
+    }
     if (aNum) return 1;
     if (bNum) return -1;
     return b > a ? 1 : -1;
@@ -94,14 +98,17 @@ export const findMatchingPlatform = (platforms, platformName, platformArch) => {
   const targetName = String(platformName ?? '')
     .trim()
     .toLowerCase();
+  if (!targetName) return null;
   const targetArch = normalizeArch(platformArch);
 
-  const exactMatches = platforms.filter(
-    (entry) =>
-      String(entry?.name ?? '')
-        .trim()
-        .toLowerCase() === targetName && normalizeArch(entry?.arch) === targetArch,
-  );
+  const exactMatches = targetArch
+    ? platforms.filter(
+        (entry) =>
+          String(entry?.name ?? '')
+            .trim()
+            .toLowerCase() === targetName && normalizeArch(entry?.arch) === targetArch,
+      )
+    : [];
   const exactPreferred = pickPreferredEntry(exactMatches);
   if (exactPreferred && hasValidUrls(exactPreferred)) return exactPreferred;
 
@@ -141,18 +148,6 @@ export const sanitizeHttpUrl = (value) => {
 };
 
 const createRequestSignal = (externalSignal) => {
-  if (
-    typeof AbortSignal !== 'undefined' &&
-    typeof AbortSignal.timeout === 'function' &&
-    (!externalSignal || typeof AbortSignal.any === 'function')
-  ) {
-    const timeoutSignal = AbortSignal.timeout(UPDATE_TIMEOUT_MS);
-    const signal = externalSignal
-      ? AbortSignal.any([externalSignal, timeoutSignal])
-      : timeoutSignal;
-    return { signal, cleanup: () => {} };
-  }
-
   if (typeof AbortController === 'undefined') {
     return { signal: externalSignal, cleanup: () => {} };
   }

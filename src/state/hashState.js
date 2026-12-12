@@ -95,24 +95,11 @@ export const endResolving = (tracker) => {
 
 export const isResolvingActive = (tracker) => tracker.count > 0;
 
-export const parseFileOutcome = (outcome) => {
+export const parseSingleHashOutcome = (outcome) => {
   if (outcome?.status === 'cancelled') {
     return { cancelled: true, hashes: null, stats: null };
   }
   const hashes = outcome?.hashes?.length > 0 ? outcome.hashes : null;
-  const stats =
-    hashes && typeof outcome?.totalBytes === 'number' && typeof outcome?.elapsedMs === 'number'
-      ? { totalBytes: outcome.totalBytes, elapsedMs: outcome.elapsedMs }
-      : null;
-  return { cancelled: false, hashes, stats };
-};
-
-export const parseTextOutcome = (outcome) => {
-  if (outcome?.status === 'cancelled') {
-    return { cancelled: true, hashes: null, stats: null };
-  }
-  const list = Array.isArray(outcome) ? outcome : outcome?.hashes;
-  const hashes = list?.length > 0 ? list : null;
   const stats =
     hashes && typeof outcome?.totalBytes === 'number' && typeof outcome?.elapsedMs === 'number'
       ? { totalBytes: outcome.totalBytes, elapsedMs: outcome.elapsedMs }
@@ -141,18 +128,17 @@ export const removeFilePath = (existingPaths, pathToRemove) => {
   return existingPaths.filter((path) => path !== pathToRemove);
 };
 
-export const computeFilesBatchStats = (results, fallbackElapsedMs = null) => {
+export const computeFilesBatchStats = (results) => {
   if (!Array.isArray(results) || results.length === 0) return null;
 
   let totalBytes = 0;
   let summedElapsedMs = 0;
   let hasElapsedMs = false;
-  let completedCount = 0;
-  let errorCount = 0;
+  let hasCompleted = false;
 
   for (const item of results) {
     if (item?.status === 'completed') {
-      completedCount += 1;
+      hasCompleted = true;
       if (typeof item.stats?.totalBytes === 'number') {
         totalBytes += item.stats.totalBytes;
       }
@@ -160,25 +146,14 @@ export const computeFilesBatchStats = (results, fallbackElapsedMs = null) => {
         summedElapsedMs += item.stats.elapsedMs;
         hasElapsedMs = true;
       }
-    } else {
-      errorCount += 1;
     }
   }
 
-  const elapsedMs =
-    typeof fallbackElapsedMs === 'number'
-      ? fallbackElapsedMs
-      : hasElapsedMs
-        ? summedElapsedMs
-        : null;
-
-  if (completedCount === 0 || elapsedMs === null) return null;
+  if (!hasCompleted || !hasElapsedMs) return null;
 
   return {
     totalBytes,
-    elapsedMs,
-    completedCount,
-    errorCount,
+    elapsedMs: summedElapsedMs,
   };
 };
 
@@ -281,25 +256,15 @@ export const parseFilesOutcome = (outcome) => {
     return { cancelled: false, results: null, stats: null };
   }
 
-  let completedCount = 0;
-  let errorCount = 0;
-  for (const item of results) {
-    if (item.status === 'completed') {
-      completedCount += 1;
-    } else {
-      errorCount += 1;
-    }
-  }
+  const hasCompleted = results.some((item) => item.status === 'completed');
 
   const stats =
-    completedCount > 0 &&
+    hasCompleted &&
     typeof outcome?.totalBytes === 'number' &&
     typeof outcome?.elapsedMs === 'number'
       ? {
           totalBytes: outcome.totalBytes,
           elapsedMs: outcome.elapsedMs,
-          completedCount,
-          errorCount,
         }
       : null;
 

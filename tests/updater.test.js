@@ -13,6 +13,8 @@ test('isNewerVersion follows SemVer precedence including prereleases', () => {
   assert.equal(isNewerVersion('3.0.0-beta.3', '3.0.0'), true);
   assert.equal(isNewerVersion('3.0.0', '3.0.0-beta.3'), false);
   assert.equal(isNewerVersion('3.0.0-beta.3', '3.0.0-beta.10'), true);
+  assert.equal(isNewerVersion('3.0.0-beta.1.2', '3.0.0-beta.01.3'), true);
+  assert.equal(isNewerVersion('3.0.0-beta.01.3', '3.0.0-beta.1.2'), false);
   assert.equal(isNewerVersion('3.0.0-beta.3', '2.2.3'), false);
   assert.equal(isNewerVersion('2.2.3', '3.0.0-beta.3'), true);
   assert.equal(isNewerVersion('3.0.0', '3.0.0'), false);
@@ -37,6 +39,17 @@ test('normalizeArch and findMatchingPlatform prefer non-portable exact matches a
     'https://example.com/mac',
   );
   assert.equal(findMatchingPlatform(platforms, 'linux', 'aarch64'), null);
+
+  const platformsWithMalformed = [
+    { downloadUrl: 'https://example.com/missing-fields' },
+    { name: 'macos', arch: 'universal', portable: false, downloadUrl: 'https://example.com/mac' },
+  ];
+  assert.equal(findMatchingPlatform(platformsWithMalformed, '', ''), null);
+  assert.equal(findMatchingPlatform(platformsWithMalformed, '   ', 'x64'), null);
+  assert.equal(
+    findMatchingPlatform(platformsWithMalformed, 'macos', '')?.downloadUrl,
+    'https://example.com/mac',
+  );
 });
 
 test('checkForAppUpdates reports up-to-date before checking platform availability', async () => {
@@ -204,4 +217,44 @@ test('shouldCheckForUpdates suppresses checks until Flatpak detection resolves a
     shouldCheckForUpdates({ autoUpdate: true, isFlatpak: false, isFlatpakResolved: true }),
     true,
   );
+});
+
+test('checkForAppUpdates propagates external abort signals immediately and during in-flight fetches', async () => {
+  const preAborted = new AbortController();
+  preAborted.abort(new Error('pre-aborted'));
+  let seenPreAborted = false;
+
+  await assert.rejects(
+    () =>
+      checkForAppUpdates({
+        getVersion: async () => '2.0.0',
+        signal: preAborted.signal,
+        fetchImpl: async (_url, options) => {
+          seenPreAborted = Boolean(options?.signal?.aborted);
+          throw options.signal.reason;
+        },
+      }),
+    /pre-aborted/,
+  );
+  assert.equal(seenPreAborted, true);
+
+  const liveController = new AbortController();
+  let abortedInFlight = false;
+  await assert.rejects(
+    () =>
+      checkForAppUpdates({
+        getVersion: async () => '2.0.0',
+        signal: liveController.signal,
+        fetchImpl: (_url, options) =>
+          new Promise((_resolve, reject) => {
+            options.signal.addEventListener('abort', () => {
+              abortedInFlight = true;
+              reject(options.signal.reason);
+            });
+            liveController.abort(new Error('cancelled-live'));
+          }),
+      }),
+    /cancelled-live/,
+  );
+  assert.equal(abortedInFlight, true);
 });

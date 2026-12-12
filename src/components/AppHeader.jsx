@@ -14,10 +14,12 @@ import IconLanguage from '@tabler/icons-react/icons/IconLanguage';
 import IconMoon from '@tabler/icons-react/icons/IconMoon';
 import IconSun from '@tabler/icons-react/icons/IconSun';
 import { LANGUAGES } from '../i18n';
-import { useSettings } from '../state/settingsContext';
+import { useLayoutSettings, useLocale, useSettingsActions } from '../state/settingsContext';
 
 export const AppHeader = ({ navOpened, onToggleNav }) => {
-  const { locale, setLocale, showHeaderThemeButton, showHeaderLanguageButton, t } = useSettings();
+  const { locale, t } = useLocale();
+  const { showHeaderThemeButton, showHeaderLanguageButton } = useLayoutSettings();
+  const { setLocale } = useSettingsActions();
   const { setColorScheme } = useMantineColorScheme();
   const computedColorScheme = useComputedColorScheme('light');
 

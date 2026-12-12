@@ -52,7 +52,10 @@ export const formatDuration = (elapsedMs) => {
   if (elapsedMs < 60_000) {
     const seconds = elapsedMs / 1000;
     const decimals = seconds >= 10 ? 1 : 2;
-    const formattedSeconds = seconds.toFixed(decimals);
+    let formattedSeconds = seconds.toFixed(decimals);
+    if (decimals === 2 && Number(formattedSeconds) >= 10) {
+      formattedSeconds = seconds.toFixed(1);
+    }
     if (Number(formattedSeconds) < 60) {
       return `${formattedSeconds} s`;
     }
@@ -75,6 +78,12 @@ export const formatThroughput = (totalBytes, elapsedMs) => {
 
   const bytesPerSecond = totalBytes / (elapsedMs / 1000);
   return `${formatBytes(bytesPerSecond)}/s`;
+};
+
+export const clampProgressPercentage = (raw) => {
+  if (!Number.isFinite(raw) || raw <= 0) return 0;
+  if (raw >= 100) return 100;
+  return Math.min(99, Math.floor(raw));
 };
 
 export const formatHash = (hash, uppercase = false) => {
