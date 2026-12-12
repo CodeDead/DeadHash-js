@@ -74,6 +74,18 @@
   </screenshots>
 
   <releases>
+    <release version="3.1.0" date="2026-12-12">
+      <url type="details">https://github.com/CodeDead/DeadHash-js/releases/tag/v3.1.0</url>
+      <description>
+        <p>Multi-file batch hashing, additional XXHash algorithms, and stability improvements:</p>
+        <ul>
+          <li>Multi-file and recursive folder batch hashing in a virtualized table with search, status filtering, sorting, filename disambiguation, duplicate detection, and cancellable per-file retry</li>
+          <li>Added XXH32 and XXH3-128 non-cryptographic hash algorithms (21 algorithms total)</li>
+          <li>Improved Flatpak sandbox support, context-menu paste behavior, and locale switching</li>
+          <li>Refactored frontend and Rust hashing internals with performance and reliability improvements</li>
+        </ul>
+      </description>
+    </release>
     <release version="3.0.0" date="2026-12-06">
       <url type="details">https://github.com/CodeDead/DeadHash-js/releases/tag/v3.0.0</url>
       <description>
