@@ -37,6 +37,7 @@ modules:
     sources:
       - type: git
         url: https://github.com/CodeDead/DeadHash-js.git
-        commit: 62f9e54b79f1884838941731d16d41b4581e7b2b
+        tag: v3.1.0
+        commit: fb877e70247913614b7b4b50022040cbf86e00ee
       - cargo-sources.json
       - node-sources.json
